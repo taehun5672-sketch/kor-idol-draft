@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #0b0e17;
+    color: #f1f5f9;
+    font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom Dark Stage Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0d1220;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b385a;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3d4f7c;
+}
+
+/* Broadcast Subtitle High-Contrast Text Outlines (No opaque dark box) */
+.subtitle-dark-stage {
+  color: #ffffff;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.4px #060912;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.92),
+    0 0 12px rgba(0, 0, 0, 0.72);
+}
+
+.subtitle-dark-stage-sm {
+  color: #f8fafc;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.8px #060912;
+  text-shadow:
+    0 1.5px 5px rgba(0, 0, 0, 0.92),
+    0 0 8px rgba(0, 0, 0, 0.7);
+}
+
+.subtitle-dark-stage-song {
+  color: #fde047;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #070a14;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.95),
+    0 0 10px rgba(0, 0, 0, 0.78);
+}
+
+.subtitle-light-bg {
+  color: #090d1a;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.6px #ffffff;
+  text-shadow:
+    0 1.5px 5px rgba(255, 255, 255, 0.95),
+    0 0 10px rgba(255, 255, 255, 0.8);
+}
+
+.subtitle-light-bg-sm {
+  color: #0f172a;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #ffffff;
+  text-shadow:
+    0 1px 4px rgba(255, 255, 255, 0.92),
+    0 0 8px rgba(255, 255, 255, 0.78);
+}
+
+.subtitle-light-bg-song {
+  color: #be123c;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #ffffff;
+  text-shadow:
+    0 1.5px 5px rgba(255, 255, 255, 0.95),
+    0 0 9px rgba(255, 255, 255, 0.8);
+}
+
+/* Generation Tone Accents */
+.subtitle-gen-2 {
+  color: #fde68a;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #2a1803;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.subtitle-gen-3 {
+  color: #f9a8d4;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #2d081c;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.subtitle-gen-4 {
+  color: #67e8f9;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #04222c;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.subtitle-gen-5 {
+  color: #c4b5fd;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.2px #190d35;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Stage grid background */
+.stage-bg-pattern {
+  background-color: #0b0e17;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.11), transparent 36%),
+    radial-gradient(circle at 82% 16%, rgba(244, 114, 182, 0.1), transparent 38%),
+    radial-gradient(circle at 50% 90%, rgba(167, 139, 250, 0.08), transparent 44%),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* ==========================================================================
+   RETRO 16-BIT PIXEL STAGE & MAMA AWARDS CEREMONY ANIMATIONS
+   ========================================================================== */
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pixel-grid-overlay {
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+@keyframes pixelDanceHighTeen {
+  0%, 100% { transform: translateY(0px) rotate(-2deg); }
+  25% { transform: translateY(-9px) rotate(2deg); }
+  50% { transform: translateY(-1px) rotate(2deg); }
+  75% { transform: translateY(-11px) rotate(-2deg); }
+}
+
+@keyframes pixelDanceCrush {
+  0%, 100% { transform: translateY(0px) scaleX(1); }
+  25% { transform: translateY(-6px) translateX(-4px) scaleX(1.04); }
+  50% { transform: translateY(2px) translateX(0px) scaleX(0.98); }
+  75% { transform: translateY(-8px) translateX(4px) scaleX(1.04); }
+}
+
+@keyframes pixelDanceDiva {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+@keyframes pixelDanceKitsch {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  33% { transform: translateY(-12px) rotate(-4deg) scale(1.05); }
+  66% { transform: translateY(-4px) rotate(4deg) scale(0.98); }
+}
+
+@keyframes pixelTrophyCelebrate {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  40% { transform: translateY(-14px) scale(1.06); }
+  65% { transform: translateY(-2px) scale(0.98); }
+}
+
+@keyframes pixelWalkEnter {
+  0% { opacity: 0; transform: translateY(26px) scale(0.8); }
+  60% { opacity: 1; transform: translateY(-6px) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0px) scale(1); }
+}
+
+@keyframes pixelEqPulse {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes pixelLightstick {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes pixelConfetti {
+  0% { transform: translateY(-16px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(180px) rotate(360deg); opacity: 0; }
+}
+
+.anim-dance-highteen { animation: pixelDanceHighTeen 0.58s steps(4, end) infinite; }
+.anim-dance-girlcrush { animation: pixelDanceCrush 0.52s steps(4, end) infinite; }
+.anim-dance-vocaldiva { animation: pixelDanceDiva 1.05s steps(4, end) infinite; }
+.anim-dance-kitschpop { animation: pixelDanceKitsch 0.54s steps(4, end) infinite; }
+.anim-trophy-jump { animation: pixelTrophyCelebrate 0.72s steps(4, end) infinite; }
+.anim-walk-enter { animation: pixelWalkEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.anim-lightstick { animation: pixelLightstick 0.65s steps(2, end) infinite; }
+.anim-confetti { animation: pixelConfetti 1.8s linear infinite; }

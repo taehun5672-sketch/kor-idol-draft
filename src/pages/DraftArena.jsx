@@ -1,0 +1,1992 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Volume2,
+  VolumeX,
+  Undo2,
+  LayoutGrid,
+  Search,
+  Send,
+  Timer,
+  Gavel,
+  Sparkles,
+  CheckCircle2,
+  SkipForward,
+  Play,
+  Users,
+  Star,
+  FastForward,
+  Lock,
+  Eye,
+  Trash2,
+  ChevronUp,
+  AlertCircle
+} from 'lucide-react';
+import { IDOLS, IDOL_MAP, STAT_META } from '../data/idols';
+import { AgencyLogo } from '../data/agencyLogos';
+import PhotoCard from '../components/PhotoCard';
+import DraftBoardModal from '../components/DraftBoardModal';
+import {
+  DRAFT_MODES,
+  assignTeamPositions,
+  buildDraftSchedule,
+  canTeamDraftIdol,
+  chooseAiNomination,
+  chooseAiPick,
+  computeAiBidTarget,
+  computeTeamStats,
+  computeTeamSynergies,
+  getMaxAllowedBid,
+  shuffleArray
+} from '../utils/draftLogic';
+import { sound } from '../utils/sound';
+
+export default function DraftArena({
+  gameState,
+  liveMaster,
+  currentUid,
+  isOnline,
+  isHost,
+  onSyncState,
+  onFinishDraft,
+  onInspect,
+  onExitToLobby
+}) {
+  const {
+    settings,
+    teams,
+    picks = [],
+    stage = 'roulette',
+    draftOrder = [],
+    roundOrders = [],
+    chat = [],
+    auction = null
+  } = gameState;
+
+  const isAuction = settings.draftMode === 'auction';
+  const isBlindAuction = isAuction && Boolean(settings.blindAuction);
+  const totalSlots = teams.length * settings.rounds;
+
+  // Local UI state
+  const [muted, setMuted] = useState(sound.isMuted());
+  const [showBoard, setShowBoard] = useState(false);
+  const [search, setSearch] = useState('');
+  const [genFilter, setGenFilter] = useState('all');
+  const [agencyFilter, setAgencyFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [onlyWishlist, setOnlyWishlist] = useState(false);
+  const [onlyUnpickedGroup, setOnlyUnpickedGroup] = useState(false);
+  const [sortBy, setSortBy] = useState('ovr');
+  const [selectedCandidateId, setSelectedCandidateId] = useState(null);
+  const [flashBanner, setFlashBanner] = useState(null);
+  const [chatInput, setChatInput] = useState('');
+  const [timeLeft, setTimeLeft] = useState(settings.pickTimer || 0);
+
+  // 2-1: Wishlist (⭐) & Auto-Queue (persisted during draft)
+  const [wishlist, setWishlist] = useState([]);
+
+  // Blind Auction local input
+  const [sealedBidInput, setSealedBidInput] = useState(50);
+
+  // Roulette visual animation state
+  const [rouletteDisplay, setRouletteDisplay] = useState(teams);
+  const [rouletteDone, setRouletteDone] = useState(false);
+
+  const chatContainerRef = useRef(null);
+  const prevPickCountRef = useRef(picks.length);
+
+  // Build ordered team array based on draftOrder
+  const orderedTeams = useMemo(() => {
+    if (!draftOrder.length) return teams;
+    const map = teams.reduce((acc, t) => {
+      acc[t.id] = t;
+      return acc;
+    }, {});
+    return draftOrder.map((id) => map[id]).filter(Boolean);
+  }, [teams, draftOrder]);
+
+  // Schedule for non-auction modes
+  const { schedule } = useMemo(() => {
+    if (isAuction) return { schedule: [] };
+    return buildDraftSchedule(
+      orderedTeams.map((t) => t.id),
+      settings.rounds,
+      settings.draftMode,
+      roundOrders
+    );
+  }, [isAuction, orderedTeams, settings.rounds, settings.draftMode, roundOrders]);
+
+  const currentScheduleSlot = !isAuction ? schedule[picks.length] || null : null;
+  const activeTeamId = useMemo(() => {
+    if (isAuction) {
+      if (auction?.nominatorTeamId) return auction.nominatorTeamId;
+      return orderedTeams[0]?.id || null;
+    }
+    return currentScheduleSlot?.teamId || null;
+  }, [isAuction, auction?.nominatorTeamId, orderedTeams, currentScheduleSlot]);
+
+  const activeTeam = useMemo(
+    () => teams.find((t) => t.id === activeTeamId) || null,
+    [teams, activeTeamId]
+  );
+
+  const myTeam = useMemo(
+    () =>
+      teams.find((t) => !t.isAi && t.ownerUid === currentUid) ||
+      teams.find((t) => !t.isAi) ||
+      teams[0],
+    [teams, currentUid]
+  );
+
+  const isMyStandardTurn =
+    !isAuction &&
+    stage === 'drafting' &&
+    activeTeam &&
+    !activeTeam.isAi &&
+    (!isOnline || activeTeam.ownerUid === currentUid);
+
+  const isAiStandardTurn =
+    !isAuction && stage === 'drafting' && activeTeam && activeTeam.isAi && (!isOnline || isHost);
+
+  const isMyNominationTurn =
+    isAuction &&
+    stage === 'drafting' &&
+    settings.auctionSubMode === 'nomination' &&
+    !auction?.currentIdolId &&
+    activeTeam &&
+    !activeTeam.isAi &&
+    (!isOnline || activeTeam.ownerUid === currentUid);
+
+  const isAiNominationTurn =
+    isAuction &&
+    stage === 'drafting' &&
+    settings.auctionSubMode === 'nomination' &&
+    !auction?.currentIdolId &&
+    activeTeam &&
+    activeTeam.isAi &&
+    (!isOnline || isHost);
+
+  // Drafted idol lookup & picked groups tracker
+  const draftedByMap = useMemo(() => {
+    const teamLookup = teams.reduce((acc, t) => {
+      acc[t.id] = t;
+      return acc;
+    }, {});
+    const map = {};
+    picks.forEach((p) => {
+      map[p.idolId] = teamLookup[p.teamId] || null;
+    });
+    return map;
+  }, [picks, teams]);
+
+  const pickedGroupsSet = useMemo(() => {
+    const s = new Set();
+    picks.forEach((p) => {
+      const m = IDOL_MAP[p.idolId];
+      if (m) s.add(m.group);
+    });
+    return s;
+  }, [picks]);
+
+  // Eligible pool (filtered by selected generations)
+  const allEligibleIdols = useMemo(
+    () => IDOLS.filter((i) => settings.selectedGens.includes(i.gen)),
+    [settings.selectedGens]
+  );
+
+  const availableIdols = useMemo(
+    () => allEligibleIdols.filter((i) => !draftedByMap[i.id]),
+    [allEligibleIdols, draftedByMap]
+  );
+
+  // Dynamic Agency & Group filter options (2-3)
+  const agencyOptions = useMemo(() => {
+    const set = new Set(allEligibleIdols.map((i) => i.agency));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
+  }, [allEligibleIdols]);
+
+  const groupOptions = useMemo(() => {
+    const set = new Set(allEligibleIdols.map((i) => i.group));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
+  }, [allEligibleIdols]);
+
+  const wishlistSet = useMemo(() => new Set(wishlist), [wishlist]);
+  const activeWishlistIdols = useMemo(
+    () => wishlist.map((id) => IDOL_MAP[id]).filter((m) => m && !draftedByMap[m.id]),
+    [wishlist, draftedByMap]
+  );
+
+  // Filtered candidate grid
+  const filteredCandidates = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = allEligibleIdols.filter((idol) => {
+      if (genFilter !== 'all' && idol.gen !== Number(genFilter)) return false;
+      if (agencyFilter !== 'all' && idol.agency !== agencyFilter) return false;
+      if (groupFilter !== 'all' && idol.group !== groupFilter) return false;
+      if (onlyWishlist && !wishlistSet.has(idol.id)) return false;
+      if (onlyUnpickedGroup && pickedGroupsSet.has(idol.group)) return false;
+      if (!q) return true;
+      return (
+        idol.name.toLowerCase().includes(q) ||
+        idol.group.toLowerCase().includes(q) ||
+        idol.song.toLowerCase().includes(q) ||
+        idol.agency.toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      const aDrafted = Boolean(draftedByMap[a.id]);
+      const bDrafted = Boolean(draftedByMap[b.id]);
+      if (aDrafted !== bDrafted) return aDrafted ? 1 : -1;
+
+      if (sortBy === 'group') return a.group.localeCompare(b.group, 'ko');
+      if (sortBy === 'ovr') return b.ovr - a.ovr;
+      return (b.stats[sortBy] || 0) - (a.stats[sortBy] || 0);
+    });
+  }, [
+    allEligibleIdols,
+    genFilter,
+    agencyFilter,
+    groupFilter,
+    onlyWishlist,
+    onlyUnpickedGroup,
+    wishlistSet,
+    pickedGroupsSet,
+    search,
+    sortBy,
+    draftedByMap
+  ]);
+
+  // 2-2: My Team Real-Time Balance & Synergies
+  const myTeamStats = useMemo(() => computeTeamStats(myTeam?.roster || []), [myTeam]);
+  const myTeamSynergies = useMemo(() => computeTeamSynergies(myTeam?.roster || []), [myTeam]);
+  const myTeamRoles = useMemo(() => assignTeamPositions(myTeam?.roster || []), [myTeam]);
+  const myWeakestHint = useMemo(() => {
+    if (!myTeamStats.count) return '첫 픽으로 핵심 센터 또는 메인보컬을 노려보세요!';
+    const entries = STAT_META.map((s) => ({ ...s, val: myTeamStats.stats[s.key] }));
+    entries.sort((a, b) => a.val - b.val);
+    const low = entries[0];
+    return `${low.label}(${low.val}) 보강 추천!`;
+  }, [myTeamStats]);
+
+  // Wishlist handlers (2-1)
+  const toggleWishlist = (idolId) => {
+    setWishlist((prev) =>
+      prev.includes(idolId) ? prev.filter((id) => id !== idolId) : [...prev, idolId]
+    );
+  };
+
+  const moveWishlistUp = (idolId) => {
+    setWishlist((prev) => {
+      const idx = prev.indexOf(idolId);
+      if (idx <= 0) return prev;
+      const next = [...prev];
+      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+      return next;
+    });
+  };
+
+  // Trigger flash banner on new pick
+  useEffect(() => {
+    if (picks.length > prevPickCountRef.current) {
+      const latest = picks[picks.length - 1];
+      const idol = IDOL_MAP[latest?.idolId];
+      const team = teams.find((t) => t.id === latest?.teamId);
+      if (idol && team) {
+        setFlashBanner({
+          idol,
+          team,
+          round: latest.round,
+          price: latest.price,
+          key: `${latest.idolId}_${picks.length}`
+        });
+        const t = setTimeout(() => setFlashBanner(null), 2200);
+        prevPickCountRef.current = picks.length;
+        return () => clearTimeout(t);
+      }
+    }
+    prevPickCountRef.current = picks.length;
+    return undefined;
+  }, [picks, teams]);
+
+  // Auto-scroll ONLY inside the chat box (never scroll the outer page/window!)
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [chat.length]);
+
+  // =========================================================================
+  // 1R ORDER ROULETTE ANIMATION
+  // =========================================================================
+  useEffect(() => {
+    if (stage !== 'roulette') return undefined;
+    setRouletteDone(false);
+    let tick = 0;
+    const maxTicks = 18;
+
+    const timer = setInterval(() => {
+      tick += 1;
+      if (tick < maxTicks) {
+        setRouletteDisplay(shuffleArray(teams));
+        sound.playRouletteTick(tick);
+      } else {
+        clearInterval(timer);
+        setRouletteDisplay(orderedTeams);
+        setRouletteDone(true);
+        sound.playRouletteWin();
+      }
+    }, 95);
+
+    return () => clearInterval(timer);
+  }, [stage, orderedTeams, teams]);
+
+  // =========================================================================
+  // CORE PICK COMMIT HELPER (Standard Modes A / B / D)
+  // =========================================================================
+  const commitStandardPick = (idol, team) => {
+    if (!idol || !team) return;
+    if (draftedByMap[idol.id]) return;
+
+    const slot = schedule[picks.length];
+    const nextTeams = teams.map((t) =>
+      t.id === team.id ? { ...t, roster: [...(t.roster || []), idol.id] } : t
+    );
+    const nextPicks = [
+      ...picks,
+      {
+        pickNumber: picks.length + 1,
+        round: slot?.round || 1,
+        teamId: team.id,
+        idolId: idol.id,
+        timestamp: Date.now()
+      }
+    ];
+    const nextChat = [
+      ...chat.slice(-50),
+      {
+        id: `sys_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        system: true,
+        text: `[${slot?.round || 1}R #${picks.length + 1}] ${team.name} → ${idol.group} ${idol.name} 지명!`
+      }
+    ];
+
+    sound.playPick();
+    setSelectedCandidateId(null);
+
+    const completed = nextPicks.length >= totalSlots;
+    const nextState = {
+      ...gameState,
+      teams: nextTeams,
+      picks: nextPicks,
+      chat: nextChat,
+      stage: completed ? 'finished' : 'drafting'
+    };
+
+    onSyncState(nextState);
+    if (completed) {
+      setTimeout(() => onFinishDraft(nextState), 700);
+    }
+  };
+
+  // Manual "Proceed AI Pick Now" action (user finished browsing during AI turn!)
+  const handleProceedAiTurnNow = () => {
+    if (isAiStandardTurn && activeTeam) {
+      const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+      if (picked) commitStandardPick(picked, activeTeam);
+    } else if (isAiNominationTurn && activeTeam) {
+      const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup);
+      if (nom) startAuctionLot(nom, activeTeam);
+    }
+  };
+
+  // =========================================================================
+  // CORE AUCTION HELPERS (Mode C: Open Live Auction + Blind Sealed Auction)
+  // =========================================================================
+  const findNextEligibleNominator = (teamList, orderIds, afterIndex) => {
+    for (let offset = 1; offset <= orderIds.length; offset += 1) {
+      const idx = (afterIndex + offset) % orderIds.length;
+      const t = teamList.find((x) => x.id === orderIds[idx]);
+      if (t && (t.roster?.length || 0) < settings.rounds && (t.budget || 0) >= 10) {
+        return { teamId: t.id, index: idx };
+      }
+    }
+    return null;
+  };
+
+  const startAuctionLot = (idol, nominatorTeam = null) => {
+    if (!idol || draftedByMap[idol.id]) return;
+    const isDirectNom = settings.auctionSubMode === 'nomination' && nominatorTeam;
+
+    // In Blind Auction, AI teams secretly prepare their sealed bids immediately
+    let initialSealedBids = {};
+    if (isBlindAuction) {
+      teams.forEach((t) => {
+        if (!t.isAi) return;
+        if ((t.roster?.length || 0) >= settings.rounds) return;
+        if (!canTeamDraftIdol(t, idol, settings.maxSameGroup)) return;
+        const maxA = getMaxAllowedBid(t, settings.rounds);
+        if (maxA < 10) return;
+        const target = computeAiBidTarget(idol, t, settings.rounds);
+        // AI either submits a realistic sealed bid or passes (0)
+        const bidAmt = Math.random() < 0.85 ? Math.max(10, Math.min(maxA, target)) : 0;
+        initialSealedBids[t.id] = bidAmt;
+      });
+    }
+
+    const nextAuction = {
+      ...(auction || {}),
+      currentIdolId: idol.id,
+      currentBid: 10,
+      highestBidderId: !isBlindAuction && isDirectNom ? nominatorTeam.id : null,
+      passedTeamIds: [],
+      bidHistory:
+        !isBlindAuction && isDirectNom
+          ? [{ teamId: nominatorTeam.id, teamName: nominatorTeam.name, amount: 10, time: Date.now() }]
+          : [],
+      sealedBids: initialSealedBids,
+      blindRevealed: false,
+      countdown: isBlindAuction ? Math.max(15, settings.pickTimer || 20) : 10,
+      nominationCount: (auction?.nominationCount || 0) + 1
+    };
+
+    const msg = isBlindAuction
+      ? `🕵️ [비밀 입찰 개시] ${idol.group} ${idol.name} — 모든 구단이 비공개 금액을 제출하세요!`
+      : isDirectNom
+        ? `📢 ${nominatorTeam.name} 호명: ${idol.group} ${idol.name} (시작가 10P 입찰 개시!)`
+        : `🎲 랜덤 매물 등장: ${idol.group} ${idol.name} (시작가 10P)`;
+
+    sound.playBid();
+    setSelectedCandidateId(null);
+    setSealedBidInput(Math.min(100, getMaxAllowedBid(myTeam, settings.rounds) || 10));
+    onSyncState({
+      ...gameState,
+      auction: nextAuction,
+      chat: [...chat.slice(-50), { id: `auc_${Date.now()}`, system: true, text: msg }]
+    });
+  };
+
+  // Open Auction Bid (2-4 tracks full bidHistory)
+  const placeAuctionBid = (team, increment) => {
+    if (!auction?.currentIdolId || !team || isBlindAuction) return;
+    if ((team.roster?.length || 0) >= settings.rounds) return;
+    const idol = IDOL_MAP[auction.currentIdolId];
+    if (!canTeamDraftIdol(team, idol, settings.maxSameGroup)) return;
+
+    const nextBid = auction.highestBidderId ? auction.currentBid + increment : increment;
+    const maxAllowed = getMaxAllowedBid(team, settings.rounds);
+    if (nextBid > maxAllowed) return;
+    if (auction.highestBidderId === team.id) return;
+
+    sound.playBid();
+    onSyncState({
+      ...gameState,
+      auction: {
+        ...auction,
+        currentBid: nextBid,
+        highestBidderId: team.id,
+        passedTeamIds: (auction.passedTeamIds || []).filter((id) => id !== team.id),
+        bidHistory: [
+          { teamId: team.id, teamName: team.name, amount: nextBid, time: Date.now() },
+          ...(auction.bidHistory || []).slice(0, 14)
+        ],
+        countdown: Math.max(6, auction.countdown)
+      },
+      chat: [
+        ...chat.slice(-50),
+        {
+          id: `bid_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          system: true,
+          text: `🔨 ${team.name} ${nextBid}P 입찰!`
+        }
+      ]
+    });
+  };
+
+  // Blind Auction Sealed Bid Submit (1-4)
+  const submitBlindBid = (team, amount) => {
+    if (!auction?.currentIdolId || !team || !isBlindAuction || auction.blindRevealed) return;
+    const idol = IDOL_MAP[auction.currentIdolId];
+    const maxAllowed = getMaxAllowedBid(team, settings.rounds);
+    const cleanAmt =
+      amount <= 0 || !canTeamDraftIdol(team, idol, settings.maxSameGroup)
+        ? 0
+        : Math.max(10, Math.min(maxAllowed, Math.round(amount / 10) * 10));
+
+    const nextSealed = { ...(auction.sealedBids || {}), [team.id]: cleanAmt };
+    sound.playBid();
+
+    // Check if ALL eligible teams have submitted their sealed bids -> reveal immediately!
+    const eligibleIds = teams
+      .filter(
+        (t) =>
+          (t.roster?.length || 0) < settings.rounds &&
+          getMaxAllowedBid(t, settings.rounds) >= 10 &&
+          canTeamDraftIdol(t, idol, settings.maxSameGroup)
+      )
+      .map((t) => t.id);
+
+    const allSubmitted = eligibleIds.every((id) => nextSealed[id] !== undefined);
+
+    if (allSubmitted) {
+      revealAndSettleBlindAuction(nextSealed);
+    } else {
+      onSyncState({
+        ...gameState,
+        auction: {
+          ...auction,
+          sealedBids: nextSealed
+        }
+      });
+    }
+  };
+
+  const revealAndSettleBlindAuction = (sealedMap) => {
+    const entries = Object.entries(sealedMap || {})
+      .map(([teamId, amt]) => ({ teamId, amt: Number(amt) || 0 }))
+      .filter((e) => e.amt >= 10)
+      .sort((a, b) => b.amt - a.amt);
+
+    const winnerEntry = entries[0] || null;
+    const summaryText = entries.length
+      ? entries
+          .map((e) => `${teams.find((t) => t.id === e.teamId)?.name || ''}:${e.amt}P`)
+          .join(' / ')
+      : '전원 패스';
+
+    onSyncState({
+      ...gameState,
+      auction: {
+        ...auction,
+        sealedBids: sealedMap,
+        blindRevealed: true,
+        highestBidderId: winnerEntry?.teamId || null,
+        currentBid: winnerEntry?.amt || 10,
+        countdown: 3
+      },
+      chat: [
+        ...chat.slice(-50),
+        {
+          id: `rev_${Date.now()}`,
+          system: true,
+          text: `🔓 비밀 입찰 일괄 공개! (${summaryText})`
+        }
+      ]
+    });
+  };
+
+  const passAuctionLot = (team) => {
+    if (!auction?.currentIdolId || !team) return;
+    if (isBlindAuction) {
+      submitBlindBid(team, 0);
+      return;
+    }
+    if (auction.highestBidderId === team.id) return;
+    const passed = new Set(auction.passedTeamIds || []);
+    passed.add(team.id);
+    onSyncState({
+      ...gameState,
+      auction: {
+        ...auction,
+        passedTeamIds: Array.from(passed)
+      }
+    });
+  };
+
+  const settleAuctionLot = () => {
+    if (!auction?.currentIdolId) return;
+    const idol = IDOL_MAP[auction.currentIdolId];
+    const winner = teams.find((t) => t.id === auction.highestBidderId);
+
+    let nextTeams = teams;
+    let nextPicks = picks;
+    let logMsg = '';
+
+    if (winner && idol) {
+      const price = auction.currentBid || 10;
+      nextTeams = teams.map((t) =>
+        t.id === winner.id
+          ? {
+              ...t,
+              roster: [...(t.roster || []), idol.id],
+              budget: Math.max(0, (t.budget || 0) - price)
+            }
+          : t
+      );
+      nextPicks = [
+        ...picks,
+        {
+          pickNumber: picks.length + 1,
+          round: Math.min(settings.rounds, (winner.roster?.length || 0) + 1),
+          teamId: winner.id,
+          idolId: idol.id,
+          price,
+          timestamp: Date.now()
+        }
+      ];
+      logMsg = `🎉 낙찰! ${winner.name} → ${idol.group} ${idol.name} (${price}P)`;
+      sound.playSold();
+    } else {
+      logMsg = `⏭️ 유찰: ${idol?.name || '후보'} 입찰 없음 (다음 매물로 이동)`;
+    }
+
+    const orderIds = orderedTeams.map((t) => t.id);
+    const currentNomIdx = orderIds.indexOf(auction.nominatorTeamId);
+    const nextNom = findNextEligibleNominator(
+      nextTeams,
+      orderIds,
+      currentNomIdx >= 0 ? currentNomIdx : 0
+    );
+
+    const allFull =
+      nextTeams.every((t) => (t.roster?.length || 0) >= settings.rounds || (t.budget || 0) < 10) ||
+      nextPicks.length >= totalSlots ||
+      !nextNom;
+
+    const nextState = {
+      ...gameState,
+      teams: nextTeams,
+      picks: nextPicks,
+      stage: allFull ? 'finished' : 'drafting',
+      auction: allFull
+        ? null
+        : {
+            currentIdolId: null,
+            currentBid: 10,
+            highestBidderId: null,
+            passedTeamIds: [],
+            bidHistory: [],
+            sealedBids: {},
+            blindRevealed: false,
+            countdown: 10,
+            nominatorTeamId: nextNom.teamId,
+            nominationCount: auction.nominationCount || 0
+          },
+      chat: [...chat.slice(-50), { id: `sold_${Date.now()}`, system: true, text: logMsg }]
+    };
+
+    onSyncState(nextState);
+    if (allFull) {
+      setTimeout(() => onFinishDraft(nextState), 700);
+    }
+  };
+
+  // =========================================================================
+  // STANDARD DRAFT TIMER: AI USES FULL PICK TIMER SO USER CAN SCOUT + WISHLIST!
+  // Plus Wishlist Auto-Queue on User Timeout (2-1)
+  // =========================================================================
+  useEffect(() => {
+    if (stage !== 'drafting' || isAuction) return undefined;
+    if (!currentScheduleSlot || !activeTeam) return undefined;
+
+    // For AI turns: use pickTimer (or 15s fallback if unlimited) so user can browse freely,
+    // and user can click "⏭️ AI 픽 바로 진행" anytime to advance immediately!
+    const effectiveDuration = activeTeam.isAi
+      ? settings.pickTimer > 0
+        ? settings.pickTimer
+        : 15
+      : settings.pickTimer || 0;
+
+    setTimeLeft(effectiveDuration);
+    if (!effectiveDuration) return undefined;
+
+    let remaining = effectiveDuration;
+    const interval = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(interval);
+        setTimeLeft(0);
+        if (activeTeam.isAi) {
+          if (!isOnline || isHost) {
+            const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+            if (picked) commitStandardPick(picked, activeTeam);
+          }
+        } else if (!isOnline || isHost || activeTeam.ownerUid === currentUid) {
+          // 2-1: Auto-Queue picks #1 eligible member from player's Wishlist first!
+          const wishAuto =
+            activeTeam.id === myTeam?.id
+              ? activeWishlistIdols.find((m) =>
+                  canTeamDraftIdol(activeTeam, m, settings.maxSameGroup)
+                )
+              : null;
+          const autoPick =
+            wishAuto || chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+          if (autoPick) commitStandardPick(autoPick, activeTeam);
+        }
+        return;
+      }
+      if (!activeTeam.isAi && remaining <= 5) sound.playCountdown(remaining <= 3);
+      setTimeLeft(remaining);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [stage, isAuction, picks.length, activeTeam?.id]);
+
+  // =========================================================================
+  // AUCTION LOOP: RANDOM / AI NOMINATION (WITH PACING TIMER) / OPEN & BLIND AUCTION
+  // =========================================================================
+  useEffect(() => {
+    if (stage !== 'drafting' || !isAuction) return undefined;
+    if (isOnline && !isHost) return undefined;
+
+    // Case 1: No active lot on block
+    if (!auction?.currentIdolId) {
+      if (!availableIdols.length) return undefined;
+      if (settings.auctionSubMode === 'random') {
+        const t = setTimeout(() => {
+          const randomIdol = availableIdols[Math.floor(Math.random() * availableIdols.length)];
+          if (randomIdol) startAuctionLot(randomIdol, null);
+        }, 1200);
+        return () => clearTimeout(t);
+      }
+      // AI nomination turn uses pickTimer so user can scout (or click "AI 바로 진행"!)
+      if (activeTeam?.isAi) {
+        const dur = settings.pickTimer > 0 ? settings.pickTimer : 15;
+        setTimeLeft(dur);
+        let remaining = dur;
+        const interval = setInterval(() => {
+          remaining -= 1;
+          if (remaining <= 0) {
+            clearInterval(interval);
+            setTimeLeft(0);
+            const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup);
+            if (nom) startAuctionLot(nom, activeTeam);
+            return;
+          }
+          setTimeLeft(remaining);
+        }, 1000);
+        return () => clearInterval(interval);
+      }
+      return undefined;
+    }
+
+    // Case 2A: BLIND AUCTION COUNTDOWN & SETTLEMENT
+    if (isBlindAuction) {
+      const tick = setTimeout(() => {
+        if (auction.blindRevealed) {
+          if (auction.countdown <= 1) {
+            settleAuctionLot();
+          } else {
+            onSyncState({
+              ...gameState,
+              auction: { ...auction, countdown: auction.countdown - 1 }
+            });
+          }
+        } else if (auction.countdown <= 1) {
+          revealAndSettleBlindAuction(auction.sealedBids || {});
+        } else {
+          if (auction.countdown <= 4) sound.playCountdown(true);
+          onSyncState({
+            ...gameState,
+            auction: { ...auction, countdown: auction.countdown - 1 }
+          });
+        }
+      }, 1000);
+      return () => clearTimeout(tick);
+    }
+
+    // Case 2B: OPEN LIVE AUCTION
+    const lotIdol = IDOL_MAP[auction.currentIdolId];
+    const eligibleTeams = teams.filter(
+      (t) =>
+        (t.roster?.length || 0) < settings.rounds &&
+        canTeamDraftIdol(t, lotIdol, settings.maxSameGroup) &&
+        getMaxAllowedBid(t, settings.rounds) >=
+          (auction.highestBidderId ? auction.currentBid + 10 : 10)
+    );
+
+    const passedSet = new Set(auction.passedTeamIds || []);
+    const activeContenders = eligibleTeams.filter(
+      (t) => t.id !== auction.highestBidderId && !passedSet.has(t.id)
+    );
+
+    if (auction.highestBidderId && activeContenders.length === 0) {
+      const fastSettle = setTimeout(() => settleAuctionLot(), 450);
+      return () => clearTimeout(fastSettle);
+    }
+
+    const tick = setTimeout(() => {
+      const aiContenders = activeContenders.filter((t) => t.isAi);
+      if (aiContenders.length > 0 && auction.countdown >= 2) {
+        const shuffledAi = shuffleArray(aiContenders);
+        for (const aiTeam of shuffledAi) {
+          const nextReq = auction.highestBidderId ? auction.currentBid + 10 : 10;
+          const target = computeAiBidTarget(lotIdol, aiTeam, settings.rounds);
+          if (nextReq <= target && Math.random() < 0.58) {
+            const jump = nextReq + 20 <= target && Math.random() < 0.3 ? 30 : 10;
+            placeAuctionBid(aiTeam, jump);
+            return;
+          }
+        }
+      }
+
+      if (auction.countdown <= 1) {
+        settleAuctionLot();
+      } else {
+        if (auction.countdown <= 4) sound.playCountdown(true);
+        onSyncState({
+          ...gameState,
+          auction: { ...auction, countdown: auction.countdown - 1 }
+        });
+      }
+    }, 1000);
+
+    return () => clearTimeout(tick);
+  }, [stage, isAuction, isBlindAuction, auction, picks.length, isOnline, isHost]);
+
+  // Host Undo Last Pick
+  const handleUndoLastPick = () => {
+    if (!isHost || !picks.length) return;
+    const last = picks[picks.length - 1];
+    const nextPicks = picks.slice(0, -1);
+    const nextTeams = teams.map((t) => {
+      if (t.id !== last.teamId) return t;
+      const nextRoster = [...(t.roster || [])];
+      const idx = nextRoster.lastIndexOf(last.idolId);
+      if (idx >= 0) nextRoster.splice(idx, 1);
+      return {
+        ...t,
+        roster: nextRoster,
+        budget: isAuction ? (t.budget || 0) + (last.price || 0) : t.budget
+      };
+    });
+
+    const idol = IDOL_MAP[last.idolId];
+    sound.playUndo();
+    onSyncState({
+      ...gameState,
+      teams: nextTeams,
+      picks: nextPicks,
+      auction: isAuction
+        ? {
+            currentIdolId: null,
+            currentBid: 10,
+            highestBidderId: null,
+            passedTeamIds: [],
+            bidHistory: [],
+            sealedBids: {},
+            blindRevealed: false,
+            countdown: 10,
+            nominatorTeamId: last.teamId,
+            nominationCount: Math.max(0, (auction?.nominationCount || 1) - 1)
+          }
+        : auction,
+      chat: [
+        ...chat.slice(-50),
+        {
+          id: `undo_${Date.now()}`,
+          system: true,
+          text: `↩ 방장이 직전 픽(${idol?.name || ''})을 취소했습니다.`
+        }
+      ]
+    });
+  };
+
+  const handleSendChat = (e) => {
+    e.preventDefault();
+    const text = chatInput.trim();
+    if (!text) return;
+    setChatInput('');
+    onSyncState({
+      ...gameState,
+      chat: [
+        ...chat.slice(-60),
+        {
+          id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          sender: myTeam?.name || '참가자',
+          agency: myTeam?.agency || 'SM',
+          text
+        }
+      ]
+    });
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    sound.setMuted(next);
+    setMuted(next);
+  };
+
+  const handleStageAdvance = (nextStage) => {
+    const nextAuction =
+      nextStage === 'drafting' && isAuction
+        ? {
+            currentIdolId: null,
+            currentBid: 10,
+            highestBidderId: null,
+            passedTeamIds: [],
+            bidHistory: [],
+            sealedBids: {},
+            blindRevealed: false,
+            countdown: 10,
+            nominatorTeamId: orderedTeams[0]?.id || teams[0]?.id,
+            nominationCount: 0
+          }
+        : auction;
+
+    onSyncState({
+      ...gameState,
+      stage: nextStage,
+      auction: nextAuction
+    });
+  };
+
+  const selectedCandidate = selectedCandidateId ? IDOL_MAP[selectedCandidateId] : null;
+  const lotIdol = auction?.currentIdolId ? IDOL_MAP[auction.currentIdolId] : null;
+  const highestBidderTeam = auction?.highestBidderId
+    ? teams.find((t) => t.id === auction.highestBidderId)
+    : null;
+
+  // =========================================================================
+  // SUB-STAGE 1: 1R ORDER ROULETTE
+  // =========================================================================
+  if (stage === 'roulette') {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-10">
+        <div className="rounded-3xl border border-cyan-500/40 bg-[#121727]/95 p-6 text-center shadow-[0_20px_60px_rgba(0,0,0,0.75)] sm:p-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-500/15 px-4 py-1.5 text-xs font-black text-amber-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>KOR 2026 · 1라운드 지명 순번 공식 추첨</span>
+          </div>
+
+          <h2 className="mt-4 text-2xl font-black text-white sm:text-3xl">
+            {rouletteDone ? '🎉 1라운드 공식 지명 순번 확정!' : '🎲 지명 순번 룰렛 추첨 중...'}
+          </h2>
+
+          <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {rouletteDisplay.map((team, idx) => (
+              <div
+                key={`${team.id}_${idx}`}
+                className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3.5 transition-all ${
+                  rouletteDone && idx === 0
+                    ? 'border-amber-400 bg-amber-500/15 shadow-[0_0_24px_rgba(251,191,36,0.3)]'
+                    : rouletteDone
+                      ? 'border-cyan-500/50 bg-[#19223a]'
+                      : 'border-slate-700 bg-[#151c30]'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-black ${
+                      idx === 0 && rouletteDone
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-slate-800 text-cyan-300'
+                    }`}
+                  >
+                    {idx + 1}순위
+                  </span>
+                  <AgencyLogo agency={team.agency} size={38} />
+                  <div className="text-left">
+                    <div className="text-sm font-black text-white">{team.name}</div>
+                    <div className="text-xs font-semibold text-slate-400">
+                      {team.agency} {team.isAi ? '· AI' : '· PLAYER'}
+                    </div>
+                  </div>
+                </div>
+                {rouletteDone && idx === 0 && (
+                  <span className="rounded-lg bg-amber-400/20 px-2 py-1 text-[11px] font-black text-amber-300">
+                    1ST PICK
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {rouletteDone && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              {isHost ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStageAdvance('scouting')}
+                    className="rounded-2xl border border-slate-600 bg-[#19223a] px-6 py-3 text-sm font-extrabold text-slate-200 hover:border-cyan-400 hover:text-white"
+                  >
+                    🔍 스카우팅 먼저 둘러보기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStageAdvance('drafting')}
+                    className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-pink-400 px-8 py-3 text-sm font-black text-slate-950 shadow-lg hover:brightness-110"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>본 드래프트 즉시 시작!</span>
+                  </button>
+                </>
+              ) : (
+                <div className="text-sm font-bold text-cyan-300">
+                  방장이 본 드래프트를 시작하는 중입니다...
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const modeInfo = DRAFT_MODES[settings.draftMode] || DRAFT_MODES.snake;
+
+  return (
+    <div className="mx-auto max-w-[1520px] px-3 py-4 sm:px-5">
+      {/* Pick Flash Overlay */}
+      {flashBanner && (
+        <div
+          key={flashBanner.key}
+          className="pointer-events-none fixed inset-x-0 top-20 z-50 flex justify-center px-4"
+        >
+          <div className="animate-pick-flash flex items-center gap-4 rounded-2xl border-2 border-cyan-300 bg-[#0d1426]/95 px-6 py-4 shadow-[0_0_50px_rgba(34,211,238,0.55)]">
+            <AgencyLogo agency={flashBanner.team.agency} size={46} />
+            <div>
+              <div className="text-xs font-black tracking-wider text-cyan-300">
+                {flashBanner.price != null
+                  ? `🔨 AUCTION SOLD · ${flashBanner.price}P`
+                  : `⚡ ROUND ${flashBanner.round} PICK CONFIRMED`}
+              </div>
+              <div className="text-xl font-black text-white">
+                {flashBanner.team.name}{' '}
+                <span className="text-amber-300">
+                  → {flashBanner.idol.group} {flashBanner.idol.name}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOP TURN / STATUS BANNER */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700/90 bg-[#121727]/95 px-4 py-3 shadow-xl">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-xs font-black text-cyan-300">
+            {modeInfo.short}
+            {isAuction
+              ? `${settings.auctionSubMode === 'nomination' ? ' · 직접 호명' : ' · 랜덤'}${
+                  isBlindAuction ? ' · 🕵️비밀입찰' : ''
+                }`
+              : ''}
+          </span>
+
+          {stage === 'scouting' ? (
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-amber-300">
+                🔍 프리-드래프트 스카우팅 타임 (⭐ 위시리스트 미리 찜하기 가능!)
+              </span>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => handleStageAdvance('drafting')}
+                  className="ml-2 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-4 py-1.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>본 드래프트 시작!</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {activeTeam && <AgencyLogo agency={activeTeam.agency} size={34} />}
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-400">
+                  <span>
+                    {isAuction
+                      ? `전체 진행 ${picks.length}/${totalSlots}`
+                      : `ROUND ${currentScheduleSlot?.round || settings.rounds} · PICK #${picks.length + 1}/${totalSlots}`}
+                  </span>
+                  {(!isAuction || isAiNominationTurn) && timeLeft > 0 && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-black ${
+                        !activeTeam?.isAi && timeLeft <= 5
+                          ? 'bg-rose-500/25 text-rose-300 animate-pulse'
+                          : activeTeam?.isAi
+                            ? 'bg-violet-500/20 text-violet-200'
+                            : 'bg-slate-800 text-cyan-300'
+                      }`}
+                    >
+                      <Timer className="h-3 w-3" />
+                      {activeTeam?.isAi ? `AI 고민 ${timeLeft}s` : `${timeLeft}s`}
+                    </span>
+                  )}
+                </div>
+                <div className="text-sm font-black text-white">
+                  {isAuction
+                    ? lotIdol
+                      ? isBlindAuction
+                        ? `🕵️ 비밀 입찰 진행 중: ${lotIdol.group} ${lotIdol.name}`
+                        : `🔨 실시간 경매 진행 중: ${lotIdol.group} ${lotIdol.name}`
+                      : isMyNominationTurn
+                        ? `📢 내 차례! 경매에 올릴 멤버를 직접 호명하세요 (시작가 10P)`
+                        : `🤖 ${activeTeam?.name || ''} 호명 고민 중... (그동안 후보 탐색 & ⭐찜 가능)`
+                    : isMyStandardTurn
+                      ? `🔥 내 지명 차례입니다! (${activeTeam?.name})`
+                      : `🤖 ${activeTeam?.name || ''} 픽 고민 중... (그동안 다음 픽 탐색 & ⭐찜 가능)`}
+                </div>
+              </div>
+
+              {/* NEW: Proceed AI Turn Immediately Button */}
+              {(isAiStandardTurn || isAiNominationTurn) && (
+                <button
+                  type="button"
+                  onClick={handleProceedAiTurnNow}
+                  className="animate-pulse-glow ml-1 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-400 to-cyan-400 px-4 py-2 text-xs font-black text-slate-950 shadow-lg transition hover:brightness-110"
+                >
+                  <FastForward className="h-3.5 w-3.5 fill-current" />
+                  <span>다 골랐어요 · AI 바로 진행</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowBoard(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 hover:text-white"
+          >
+            <LayoutGrid className="h-3.5 w-3.5 text-cyan-300" />
+            <span>전체 보드</span>
+          </button>
+
+          {isHost && stage === 'drafting' && (
+            <button
+              type="button"
+              disabled={!picks.length}
+              onClick={handleUndoLastPick}
+              className="flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-xs font-extrabold text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              <span>직전 픽 취소</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="rounded-xl border border-slate-600 bg-[#182036] p-2 text-slate-200 hover:border-cyan-400"
+            title={muted ? '효과음 켜기' : '효과음 음소거'}
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4 text-rose-400" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-cyan-300" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onExitToLobby}
+            className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-400 hover:border-rose-400 hover:text-rose-200"
+          >
+            나가기
+          </button>
+        </div>
+      </div>
+
+      {/* MAIN 2-COLUMN ARENA LAYOUT */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* LEFT (8 cols): AUCTION BLOCK + MULTI-FILTER BAR + CANDIDATE GRID */}
+        <div className="space-y-4 lg:col-span-8 xl:col-span-9">
+          {/* LIVE AUCTION STAGE PANEL — Enlarged Hero Box with Fixed Min-Height (Zero Layout Jump!) */}
+          {stage === 'drafting' && isAuction && (
+            <div className="min-h-[350px] rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-[#1b233d] via-[#13192b] to-[#261832] p-5 shadow-[0_0_42px_rgba(251,191,36,0.22)] sm:p-6">
+              {!lotIdol ? (
+                <div className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-center">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-500/15 text-amber-300">
+                    <Gavel className="h-7 w-7 animate-bounce" />
+                  </div>
+                  <div className="text-lg font-black text-white">
+                    {isMyNominationTurn
+                      ? '📢 내 호명 차례입니다! 아래 후보 풀에서 경매에 올릴 멤버를 선택하세요'
+                      : settings.auctionSubMode === 'random'
+                        ? '🎲 다음 랜덤 매물을 무대로 입장시키는 중...'
+                        : `🤖 ${activeTeam?.name || ''} 구단이 다음 경매 매물을 고르는 중...`}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-400">
+                    경매가 시작되면 이 대형 스테이지에서 실시간 입찰과 구단별 최대 입찰 가능액이 표시됩니다.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+                  {/* Enlarged Lot PhotoCard + Live 5-Stat Strip */}
+                  <div className="space-y-2.5 xl:col-span-5">
+                    <PhotoCard
+                      idol={lotIdol}
+                      liveMaster={liveMaster}
+                      onInspect={onInspect}
+                      priceTag={
+                        isBlindAuction && !auction.blindRevealed ? '???' : auction.currentBid
+                      }
+                    />
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {STAT_META.map((s) => (
+                        <div
+                          key={s.key}
+                          className="rounded-xl border border-slate-700/80 bg-slate-950/75 py-1.5 text-center"
+                        >
+                          <div className="text-[10px] font-bold text-slate-400">{s.label}</div>
+                          <div className="text-sm font-black" style={{ color: s.color }}>
+                            {lotIdol.stats[s.key]}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Enlarged Bidding Area (Open OR Blind) */}
+                  <div className="space-y-4 xl:col-span-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-black text-amber-300">
+                          {isBlindAuction ? (
+                            <Lock className="h-4 w-4" />
+                          ) : (
+                            <Gavel className="h-4 w-4" />
+                          )}
+                          <span>
+                            {isBlindAuction
+                              ? '🕵️ BLIND SEALED AUCTION · 비밀 입찰'
+                              : 'LIVE POINT AUCTION · 현재 매물'}
+                          </span>
+                        </div>
+                        <h3 className="mt-1 text-2xl font-black text-white">
+                          {lotIdol.group} {lotIdol.name}{' '}
+                          <span className="text-base font-extrabold text-cyan-300">
+                            OVR {lotIdol.ovr}
+                          </span>
+                        </h3>
+                      </div>
+
+                      <div
+                        className={`flex h-15 w-15 shrink-0 flex-col items-center justify-center rounded-2xl border-2 font-black ${
+                          auction.countdown <= 3
+                            ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
+                            : 'border-amber-400 bg-amber-500/15 text-amber-300'
+                        }`}
+                      >
+                        <span className="text-2xl leading-none">{auction.countdown}</span>
+                        <span className="text-[10px]">SEC</span>
+                      </div>
+                    </div>
+
+                    {/* BLIND AUCTION UI (1-4) */}
+                    {isBlindAuction ? (
+                      <div className="space-y-3">
+                        {!auction.blindRevealed ? (
+                          (() => {
+                            const myMax = getMaxAllowedBid(myTeam, settings.rounds);
+                            const myFull = (myTeam?.roster?.length || 0) >= settings.rounds;
+                            const myBlocked = !canTeamDraftIdol(
+                              myTeam,
+                              lotIdol,
+                              settings.maxSameGroup
+                            );
+                            const alreadySubmitted = auction.sealedBids?.[myTeam?.id] !== undefined;
+
+                            return (
+                              <div className="space-y-3 rounded-2xl border border-violet-400/50 bg-violet-950/35 p-4">
+                                <div className="flex items-center justify-between text-xs font-bold">
+                                  <span className="text-violet-200">
+                                    비공개 입찰가 입력 (내 최대 {myMax}P)
+                                  </span>
+                                  <span className="text-amber-300">
+                                    제출: {Object.keys(auction.sealedBids || {}).length}/
+                                    {teams.length}팀
+                                  </span>
+                                </div>
+
+                                {alreadySubmitted ? (
+                                  <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-3 text-center text-xs font-black text-emerald-200">
+                                    🔒 비밀 입찰 제출 완료! (
+                                    {auction.sealedBids[myTeam.id] > 0
+                                      ? `${auction.sealedBids[myTeam.id]}P`
+                                      : '입찰 포기'}
+                                    ) — 전원 제출 시 동시 공개됩니다
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <input
+                                        type="number"
+                                        min={10}
+                                        max={Math.max(10, myMax)}
+                                        step={10}
+                                        value={sealedBidInput}
+                                        onChange={(e) => setSealedBidInput(Number(e.target.value))}
+                                        className="w-28 rounded-xl border border-violet-400/60 bg-slate-950 px-3 py-2.5 font-mono text-lg font-black text-amber-300 outline-none"
+                                      />
+                                      <span className="text-xs font-black text-slate-300">P</span>
+                                      <div className="flex flex-wrap gap-1">
+                                        {[30, 80, 150, 250].map((preset) => (
+                                          <button
+                                            key={preset}
+                                            type="button"
+                                            disabled={preset > myMax}
+                                            onClick={() => setSealedBidInput(preset)}
+                                            className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                                          >
+                                            {preset}P
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={myFull || myBlocked || myMax < 10}
+                                        onClick={() => submitBlindBid(myTeam, sealedBidInput)}
+                                        className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-400 to-pink-400 px-5 py-2.5 text-sm font-black text-slate-950 hover:brightness-110 disabled:opacity-40"
+                                      >
+                                        <Lock className="h-4 w-4" />
+                                        <span>비밀 입찰 제출 ({sealedBidInput}P)</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => submitBlindBid(myTeam, 0)}
+                                        className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-xs font-extrabold text-slate-300 hover:border-rose-400"
+                                      >
+                                        패스 (0P)
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          /* REVEALED BLIND BIDS */
+                          <div className="space-y-2 rounded-2xl border border-emerald-400/60 bg-emerald-950/35 p-4">
+                            <div className="flex items-center gap-1.5 text-xs font-black text-emerald-300">
+                              <Eye className="h-4 w-4" />
+                              <span>🔓 전 구단 비밀 입찰 일괄 공개!</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {teams.map((t) => {
+                                const amt = auction.sealedBids?.[t.id] || 0;
+                                const isWin = auction.highestBidderId === t.id && amt >= 10;
+                                return (
+                                  <div
+                                    key={t.id}
+                                    className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
+                                      isWin
+                                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                                        : 'border-slate-700 bg-slate-900/80 text-slate-300'
+                                    }`}
+                                  >
+                                    <span className="truncate">{t.name}</span>
+                                    <span className="font-black">
+                                      {amt >= 10 ? `${amt}P` : '패스'}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* OPEN LIVE AUCTION UI */
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-950/75 px-5 py-4">
+                          <div>
+                            <div className="text-xs font-bold text-slate-400">현재 최고 입찰가</div>
+                            <div className="text-4xl font-black text-amber-300">
+                              {auction.currentBid}
+                              <span className="ml-1 text-lg">P</span>
+                            </div>
+                          </div>
+
+                          <div className="text-right">
+                            <div className="text-xs font-bold text-slate-400">최고 입찰 구단</div>
+                            {highestBidderTeam ? (
+                              <div className="mt-1 flex items-center justify-end gap-2">
+                                <AgencyLogo agency={highestBidderTeam.agency} size={28} />
+                                <span className="text-base font-black text-white">
+                                  {highestBidderTeam.name}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="mt-1 text-sm font-bold text-slate-400">입찰 대기</div>
+                            )}
+                          </div>
+                        </div>
+
+                        {myTeam && (() => {
+                          const myMax = getMaxAllowedBid(myTeam, settings.rounds);
+                          const myFull = (myTeam.roster?.length || 0) >= settings.rounds;
+                          const myGroupBlocked = !canTeamDraftIdol(
+                            myTeam,
+                            lotIdol,
+                            settings.maxSameGroup
+                          );
+                          const isLeading = auction.highestBidderId === myTeam.id;
+                          const hasPassed = (auction.passedTeamIds || []).includes(myTeam.id);
+
+                          return (
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                                <span>
+                                  내 잔여: <strong className="text-cyan-300">{myTeam.budget}P</strong>{' '}
+                                  (최대 입찰 {myMax}P)
+                                </span>
+                                {isLeading && (
+                                  <span className="font-black text-emerald-400">● 최고 입찰 중</span>
+                                )}
+                                {myGroupBlocked && (
+                                  <span className="font-black text-rose-400">그룹 중복 제한</span>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                {[10, 30, 50, 100].map((inc) => {
+                                  const req = auction.highestBidderId
+                                    ? auction.currentBid + inc
+                                    : inc;
+                                  const disabled =
+                                    myFull ||
+                                    myGroupBlocked ||
+                                    isLeading ||
+                                    hasPassed ||
+                                    req > myMax;
+                                  return (
+                                    <button
+                                      key={inc}
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() => placeAuctionBid(myTeam, inc)}
+                                      className="whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-2 py-3 text-xs font-black text-slate-950 shadow hover:brightness-110 disabled:opacity-35"
+                                    >
+                                      {auction.highestBidderId ? `+${inc}P (${req}P)` : `${req}P 시작`}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isLeading || hasPassed || myFull}
+                                onClick={() => passAuctionLot(myTeam)}
+                                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 py-2.5 text-xs font-extrabold text-slate-300 hover:border-rose-400 disabled:opacity-35"
+                              >
+                                <SkipForward className="h-4 w-4" />
+                                <span>{hasPassed ? '입찰 포기됨 (패스)' : '이번 매물 패스하기'}</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    )}
+                  </div>
+
+                  {/* 2-4: AUCTION BID HISTORY + ALL CLUBS MAX-BID POWER COMPARISON */}
+                  <div className="space-y-3 rounded-2xl border border-slate-700/80 bg-slate-950/65 p-3.5 xl:col-span-3">
+                    <div>
+                      <div className="text-xs font-black text-cyan-300">
+                        💰 구단별 최대 입찰 가능액
+                      </div>
+                      <div className="mt-2 space-y-1.5">
+                        {orderedTeams.map((t) => {
+                          const maxB = getMaxAllowedBid(t, settings.rounds);
+                          const full = (t.roster?.length || 0) >= settings.rounds;
+                          const passed = (auction.passedTeamIds || []).includes(t.id);
+                          return (
+                            <div
+                              key={t.id}
+                              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] ${
+                                auction.highestBidderId === t.id
+                                  ? 'bg-amber-500/20 font-black text-amber-200'
+                                  : passed || full
+                                    ? 'bg-slate-900/50 text-slate-500 line-through'
+                                    : 'bg-slate-900/90 font-bold text-slate-200'
+                              }`}
+                            >
+                              <span className="truncate">{t.name}</span>
+                              <span className="shrink-0 font-mono">
+                                {t.budget}P · <strong className="text-cyan-300">최대 {maxB}P</strong>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {!isBlindAuction && (
+                      <div className="border-t border-slate-800 pt-2.5">
+                        <div className="text-xs font-black text-amber-300">📜 실시간 입찰 기록</div>
+                        <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pr-1 text-[11px]">
+                          {(auction.bidHistory || []).length === 0 ? (
+                            <div className="text-slate-500">아직 입찰 기록이 없습니다.</div>
+                          ) : (
+                            auction.bidHistory.map((h, i) => (
+                              <div
+                                key={`${h.time}_${i}`}
+                                className="flex items-center justify-between rounded bg-slate-900/80 px-2.5 py-1 text-slate-300"
+                              >
+                                <span className="truncate font-bold">{h.teamName}</span>
+                                <span className="font-black text-amber-300">{h.amount}P</span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 2-3: ENHANCED MULTI-FILTER & ACTION BAR */}
+          <div className="space-y-2.5 rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Search */}
+                <div className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5">
+                  <Search className="h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="이름·그룹·노래 검색..."
+                    className="w-36 bg-transparent text-xs font-medium text-white placeholder-slate-500 outline-none sm:w-44"
+                  />
+                </div>
+
+                {/* Generation Pills */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setGenFilter('all')}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold ${
+                      genFilter === 'all'
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    전체 ({availableIdols.length})
+                  </button>
+                  {settings.selectedGens.map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setGenFilter(g)}
+                      className={`rounded-lg px-2 py-1.5 text-xs font-extrabold ${
+                        genFilter === g
+                          ? 'bg-cyan-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {g}G
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sort & Confirm Pick CTA */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-slate-200 outline-none focus:border-cyan-400"
+                >
+                  <option value="ovr">정렬: 종합 OVR순</option>
+                  <option value="vocal">정렬: 보컬순</option>
+                  <option value="dance">정렬: 댄스순</option>
+                  <option value="visual">정렬: 비주얼순</option>
+                  <option value="perf">정렬: 퍼포먼스/랩순</option>
+                  <option value="variety">정렬: 예능/매력순</option>
+                  <option value="group">정렬: 그룹명순</option>
+                </select>
+
+                {selectedCandidate && (isMyStandardTurn || isMyNominationTurn) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isMyStandardTurn) {
+                        commitStandardPick(selectedCandidate, activeTeam);
+                      } else if (isMyNominationTurn) {
+                        startAuctionLot(selectedCandidate, activeTeam);
+                      }
+                    }}
+                    className="animate-pulse-glow flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-4 py-1.5 text-xs font-black text-slate-950 shadow-lg hover:brightness-110"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>
+                      {isMyNominationTurn
+                        ? `📢 ${selectedCandidate.name} 호명`
+                        : `⚡ ${selectedCandidate.name} 지명 확정`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Agency Dropdown + Group Dropdown + ⭐ Wishlist + 🆕 Unpicked Group Filter */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2">
+              <select
+                value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-200 outline-none focus:border-cyan-400"
+              >
+                <option value="all">🏢 전체 소속사</option>
+                {agencyOptions.map((ag) => (
+                  <option key={ag} value={ag}>
+                    {ag}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={groupFilter}
+                onChange={(e) => setGroupFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-200 outline-none focus:border-cyan-400"
+              >
+                <option value="all">🎵 전체 그룹 ({groupOptions.length})</option>
+                {groupOptions.map((grp) => (
+                  <option key={grp} value={grp}>
+                    {grp}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setOnlyWishlist((v) => !v)}
+                className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-extrabold transition ${
+                  onlyWishlist
+                    ? 'border-amber-300 bg-amber-400 text-slate-950'
+                    : 'border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${onlyWishlist ? 'fill-current' : ''}`} />
+                <span>위시리스트 ({activeWishlistIdols.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOnlyUnpickedGroup((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold transition ${
+                  onlyUnpickedGroup
+                    ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                    : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                }`}
+              >
+                🆕 0명 뽑힌 그룹만
+              </button>
+
+              {(agencyFilter !== 'all' ||
+                groupFilter !== 'all' ||
+                onlyWishlist ||
+                onlyUnpickedGroup ||
+                search) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgencyFilter('all');
+                    setGroupFilter('all');
+                    setOnlyWishlist(false);
+                    setOnlyUnpickedGroup(false);
+                    setSearch('');
+                  }}
+                  className="text-[11px] font-bold text-slate-400 underline hover:text-white"
+                >
+                  필터 초기화
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* CANDIDATE PHOTO CARDS GRID (compact height in Auction Mode so the Auction Stage stays hero-sized!) */}
+          <div
+            className={`grid grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 ${
+              isAuction && stage === 'drafting' ? 'max-h-[34vh]' : 'max-h-[65vh]'
+            }`}
+          >
+            {filteredCandidates.map((idol) => {
+              const draftedTeam = draftedByMap[idol.id];
+              const groupBlocked =
+                !draftedTeam &&
+                (isMyStandardTurn || isMyNominationTurn) &&
+                !canTeamDraftIdol(activeTeam, idol, settings.maxSameGroup);
+              const isSelected = selectedCandidateId === idol.id;
+
+              return (
+                <div key={idol.id} className="relative">
+                  <PhotoCard
+                    idol={idol}
+                    liveMaster={liveMaster}
+                    onInspect={onInspect}
+                    wishlisted={wishlistSet.has(idol.id)}
+                    onToggleWishlist={toggleWishlist}
+                    draftedBy={draftedTeam}
+                    selected={isSelected}
+                    disabled={Boolean(draftedTeam) || groupBlocked}
+                    onClick={() => {
+                      if (draftedTeam || groupBlocked) return;
+                      if (!isMyStandardTurn && !isMyNominationTurn) {
+                        // During AI turn or scouting, clicking toggles wishlist or opens inspect
+                        onInspect(idol);
+                        return;
+                      }
+                      if (isSelected) {
+                        if (isMyStandardTurn) {
+                          commitStandardPick(idol, activeTeam);
+                        } else if (isMyNominationTurn) {
+                          startAuctionLot(idol, activeTeam);
+                        }
+                      } else {
+                        setSelectedCandidateId(idol.id);
+                      }
+                    }}
+                  />
+                  {groupBlocked && (
+                    <div className="pointer-events-none absolute inset-x-2 bottom-2 z-30 rounded border border-rose-500/50 bg-rose-950/90 px-2 py-0.5 text-center text-[10px] font-black text-rose-200">
+                      동일 그룹 최대 {settings.maxSameGroup}명 제한
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* RIGHT SIDEBAR (4 cols -> 3 xl): MY TEAM BALANCE/SYNERGY + WISHLIST QUEUE + CLUBS + CHAT */}
+        <div className="flex flex-col gap-3.5 lg:col-span-4 xl:col-span-3">
+          {/* 2-2 + 1-1: MY TEAM REAL-TIME BALANCE MINI BAR & LIVE SYNERGIES */}
+          {myTeam && (
+            <div className="rounded-2xl border border-cyan-500/40 bg-[#121727]/95 p-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AgencyLogo agency={myTeam.agency} size={24} />
+                  <span className="text-xs font-black text-white">내 구단 실시간 전력</span>
+                </div>
+                <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-black text-amber-300">
+                  OVR {myTeamStats.ovr || '-'}
+                  {myTeamSynergies.totalBonus > 0 ? ` (+${myTeamSynergies.totalBonus})` : ''}
+                </span>
+              </div>
+
+              {/* 5 Mini Stat Bars */}
+              <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                {STAT_META.map((s) => {
+                  const v = myTeamStats.stats[s.key] || 0;
+                  return (
+                    <div key={s.key} className="rounded-lg bg-slate-900/90 p-1.5 text-center">
+                      <div className="text-[9px] font-bold text-slate-400">{s.short}</div>
+                      <div className="text-xs font-black" style={{ color: s.color }}>
+                        {v || '-'}
+                      </div>
+                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${Math.min(100, v)}%`, backgroundColor: s.color }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Weakest Hint & Positions */}
+              <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span className="truncate">{myWeakestHint}</span>
+              </div>
+
+              {/* Active Synergies (1-1) */}
+              {myTeamSynergies.active.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {myTeamSynergies.active.map((syn) => (
+                    <span
+                      key={syn.id}
+                      title={syn.desc}
+                      className="rounded-md border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-200"
+                    >
+                      {syn.icon} {syn.title} +{syn.bonus}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {myTeamSynergies.near.length > 0 && (
+                <div className="mt-1.5 text-[10px] font-semibold text-slate-400">
+                  💡 {myTeamSynergies.near[0]}
+                </div>
+              )}
+              {Object.keys(myTeamRoles).length > 0 && (
+                <div className="mt-1.5 text-[10px] font-semibold text-slate-400">
+                  확보 포지션:{' '}
+                  {Object.values(myTeamRoles)
+                    .map((r) => r.role)
+                    .join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 2-1: WISHLIST AUTO-QUEUE PANEL */}
+          <div className="rounded-2xl border border-amber-500/35 bg-[#121727]/95 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-black text-amber-300">
+                <Star className="h-3.5 w-3.5 fill-amber-300" />
+                <span>⭐ 위시리스트 예약 큐 ({activeWishlistIdols.length})</span>
+              </div>
+              <span className="text-[10px] font-bold text-slate-400">시간 만료 시 1순위 자동픽</span>
+            </div>
+
+            {activeWishlistIdols.length === 0 ? (
+              <div className="rounded-lg bg-slate-900/70 px-2.5 py-2 text-[11px] text-slate-400">
+                카드의 ⭐ 버튼을 눌러 다음 픽 후보를 미리 찜해 두세요.
+              </div>
+            ) : (
+              <div className="max-h-28 space-y-1 overflow-y-auto pr-1">
+                {activeWishlistIdols.map((m, idx) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-1.5 rounded-lg bg-[#182036] px-2.5 py-1.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isMyStandardTurn) commitStandardPick(m, activeTeam);
+                        else if (isMyNominationTurn) startAuctionLot(m, activeTeam);
+                        else onInspect(m);
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <span className="font-mono text-[10px] font-black text-amber-300">
+                        #{idx + 1}
+                      </span>
+                      <span className="truncate font-black text-white">{m.name}</span>
+                      <span className="truncate text-[10px] text-slate-400">{m.group}</span>
+                    </button>
+                    <div className="flex items-center gap-0.5">
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => moveWishlistUp(m.id)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-700 hover:text-white"
+                          title="우선순위 올리기"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleWishlist(m.id)}
+                        className="rounded p-0.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                        title="제거"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Clubs Standings */}
+          <div className="rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-black text-cyan-300">
+                <Users className="h-3.5 w-3.5" />
+                <span>참가 구단 현황 ({orderedTeams.length})</span>
+              </div>
+              <span className="text-[11px] font-bold text-slate-400">목표 {settings.rounds}명</span>
+            </div>
+
+            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              {orderedTeams.map((team, idx) => {
+                const tStats = computeTeamStats(team.roster || []);
+                const tSyn = computeTeamSynergies(team.roster || []);
+                const isTurn = stage === 'drafting' && team.id === activeTeamId;
+                return (
+                  <div
+                    key={team.id}
+                    className={`rounded-xl border p-2 transition ${
+                      isTurn
+                        ? 'border-cyan-400 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
+                        : 'border-slate-700/70 bg-[#171f34]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="text-[11px] font-black text-slate-400">{idx + 1}</span>
+                        <AgencyLogo agency={team.agency} size={24} />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-black text-white">{team.name}</div>
+                          <div className="text-[10px] font-semibold text-slate-400">
+                            {team.roster?.length || 0}/{settings.rounds}명 · OVR {tStats.ovr || '-'}
+                            {tSyn.totalBonus > 0 ? ` (+${tSyn.totalBonus})` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      {isAuction && (
+                        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-black text-amber-300">
+                          {team.budget}P
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Real-Time Chat */}
+          <div className="flex h-60 flex-col rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-3">
+            <div className="mb-1.5 text-xs font-black text-pink-300">💬 실시간 채팅 & 픽 피드</div>
+            <div
+              ref={chatContainerRef}
+              className="flex-1 space-y-1.5 overflow-y-auto pr-1 text-xs"
+            >
+              {chat.length === 0 && (
+                <div className="py-6 text-center text-slate-500">픽 기록과 채팅이 표시됩니다.</div>
+              )}
+              {chat.map((c) =>
+                c.system ? (
+                  <div
+                    key={c.id}
+                    className="rounded-lg bg-slate-800/80 px-2.5 py-1 text-[11px] font-bold text-cyan-200"
+                  >
+                    {c.text}
+                  </div>
+                ) : (
+                  <div key={c.id} className="rounded-lg bg-[#19223a] px-2.5 py-1">
+                    <span className="font-black text-pink-300">{c.sender}: </span>
+                    <span className="text-slate-200">{c.text}</span>
+                  </div>
+                )
+              )}
+            </div>
+
+            <form onSubmit={handleSendChat} className="mt-2 flex items-center gap-1.5">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="채팅 입력..."
+                className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-cyan-400"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-cyan-400 p-2 text-slate-950 hover:bg-cyan-300"
+                aria-label="전송"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* FULL DRAFT BOARD MODAL */}
+      <DraftBoardModal
+        open={showBoard}
+        onClose={() => setShowBoard(false)}
+        teams={orderedTeams}
+        picks={picks}
+        rounds={settings.rounds}
+        draftMode={settings.draftMode}
+        onInspect={onInspect}
+      />
+    </div>
+  );
+}

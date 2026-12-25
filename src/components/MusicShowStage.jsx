@@ -1,0 +1,981 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FastForward, Play, Sparkles, Trophy, Volume2 } from 'lucide-react';
+import { IDOL_MAP } from '../data/idols';
+import { AgencyLogo } from '../data/agencyLogos';
+import { MUSIC_SHOWS, SCORE_CATEGORIES, simulateSingleMusicShow } from '../utils/draftLogic';
+import { sound, selectGroupTrack } from '../utils/sound';
+import PixelIdolSprite from './PixelIdolSprite';
+
+// ============================================================================
+// AUTHENTIC BROADCAST SHOW LOGOS (KBS 뮤직뱅크 / MBC 음악중심 / SBS 인기가요 / Mnet 엠카)
+// ============================================================================
+export function MusicShowLogo({ showId, size = 'md' }) {
+  const h = size === 'lg' ? 56 : size === 'sm' ? 32 : 42;
+
+  if (showId === 'musicbank') {
+    return (
+      <svg viewBox="0 0 180 56" style={{ height: h }} className="w-auto shrink-0 select-none">
+        <defs>
+          <linearGradient id="mbBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#0284c7" />
+            <stop offset="100%" stopColor="#1d4ed8" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="4" width="176" height="48" rx="10" fill="url(#mbBg)" stroke="#7dd3fc" strokeWidth="2" />
+        {/* KBS mini tag */}
+        <rect x="10" y="10" width="32" height="14" rx="3" fill="#ffffff" />
+        <text x="26" y="20.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#1d4ed8" fontFamily="sans-serif">
+          KBS
+        </text>
+        {/* Music Note / Bank Equalizer Bars */}
+        <rect x="14" y="34" width="4" height="10" rx="1" fill="#fde047" />
+        <rect x="21" y="29" width="4" height="15" rx="1" fill="#38bdf8" />
+        <rect x="28" y="32" width="4" height="12" rx="1" fill="#f472b6" />
+        <rect x="35" y="27" width="4" height="17" rx="1" fill="#ffffff" />
+        {/* Stylized Title */}
+        <text x="48" y="30" fontSize="19" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="-0.5">
+          뮤직뱅크
+        </text>
+        <text x="49" y="44" fontSize="9.5" fontWeight="800" fill="#bae6fd" fontFamily="sans-serif" letterSpacing="1.6">
+          MUSIC BANK
+        </text>
+      </svg>
+    );
+  }
+
+  if (showId === 'musiccore') {
+    return (
+      <svg viewBox="0 0 180 56" style={{ height: h }} className="w-auto shrink-0 select-none">
+        <defs>
+          <linearGradient id="mcBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ec4899" />
+            <stop offset="55%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#0ea5e9" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="4" width="176" height="48" rx="10" fill="url(#mcBg)" stroke="#fbcfe8" strokeWidth="2" />
+        {/* Circular Core Emblem */}
+        <circle cx="28" cy="28" r="16" fill="#ffffff" />
+        <circle cx="28" cy="28" r="11" fill="none" stroke="#ec4899" strokeWidth="3.5" strokeDasharray="24 8" />
+        <circle cx="28" cy="28" r="4" fill="#0ea5e9" />
+        <text x="50" y="18" fontSize="8.5" fontWeight="900" fill="#fef08a" fontFamily="sans-serif" letterSpacing="1">
+          MBC · SHOW!
+        </text>
+        <text x="50" y="36" fontSize="18" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="-0.5">
+          쇼! 음악중심
+        </text>
+        <text x="51" y="47" fontSize="8.5" fontWeight="800" fill="#e0f2fe" fontFamily="sans-serif" letterSpacing="1.4">
+          MUSIC CORE
+        </text>
+      </svg>
+    );
+  }
+
+  if (showId === 'inkigayo') {
+    return (
+      <svg viewBox="0 0 180 56" style={{ height: h }} className="w-auto shrink-0 select-none">
+        <defs>
+          <linearGradient id="inkiBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#fdf2f8" />
+          </linearGradient>
+          <linearGradient id="inkiText" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ec4899" />
+            <stop offset="100%" stopColor="#9333ea" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="4" width="176" height="48" rx="12" fill="url(#inkiBg)" stroke="#f472b6" strokeWidth="2.5" />
+        {/* Colorful Inkigayo Top Dots */}
+        <circle cx="16" cy="14" r="3" fill="#f43f5e" />
+        <circle cx="25" cy="14" r="3" fill="#fbbf24" />
+        <circle cx="34" cy="14" r="3" fill="#06b6d4" />
+        {/* SBS tag */}
+        <text x="44" y="17" fontSize="8.5" fontWeight="900" fill="#0284c7" fontFamily="sans-serif">
+          SBS
+        </text>
+        {/* Bold Stylised 인기가요 + Signature Cyan '1' */}
+        <text x="15" y="42" fontSize="22" fontWeight="900" fill="url(#inkiText)" fontFamily="sans-serif" letterSpacing="-1">
+          인기가요
+        </text>
+        <path d="M138 14 L152 10 L152 46 L142 46 L142 21 L136 23 Z" fill="#22d3ee" stroke="#0891b2" strokeWidth="1.5" />
+        <rect x="156" y="16" width="8" height="4" rx="1" fill="#ec4899" />
+        <rect x="156" y="23" width="11" height="4" rx="1" fill="#a855f7" />
+        <rect x="156" y="30" width="9" height="4" rx="1" fill="#38bdf8" />
+        <rect x="156" y="37" width="12" height="4" rx="1" fill="#f43f5e" />
+      </svg>
+    );
+  }
+
+  // mcountdown (Mnet)
+  return (
+    <svg viewBox="0 0 180 56" style={{ height: h }} className="w-auto shrink-0 select-none">
+      <defs>
+        <linearGradient id="mcdBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#090d16" />
+          <stop offset="100%" stopColor="#132522" />
+        </linearGradient>
+        <linearGradient id="mcdM" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#a3e635" />
+          <stop offset="50%" stopColor="#2dd4bf" />
+          <stop offset="100%" stopColor="#ec4899" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="4" width="176" height="48" rx="10" fill="url(#mcdBg)" stroke="#84cc16" strokeWidth="2" />
+      {/* Faceted Neon M Prism */}
+      <polygon points="12,42 12,14 21,14 28,28 35,14 44,14 44,42 36,42 36,25 28,39 20,25 20,42" fill="url(#mcdM)" />
+      <text x="53" y="20" fontSize="8.5" fontWeight="900" fill="#a3e635" fontFamily="sans-serif" letterSpacing="1.2">
+        Mnet LIVE
+      </text>
+      <text x="53" y="36" fontSize="17" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="-0.5">
+        엠카운트다운
+      </text>
+      <text x="54" y="47" fontSize="8.5" fontWeight="800" fill="#5eead4" fontFamily="sans-serif" letterSpacing="1.4">
+        M COUNTDOWN
+      </text>
+    </svg>
+  );
+}
+
+// ============================================================================
+// PIXEL-ART CONCERT STAGE BACKDROP (Concept-specific 16-bit LED Wall + Truss!)
+// ============================================================================
+const CONCEPT_STAGE_THEMES = {
+  highteen: {
+    skyTop: '#0284c7',
+    skyMid: '#38bdf8',
+    skyBot: '#bae6fd',
+    floorMain: '#1e3a8a',
+    floorGrid: '#60a5fa',
+    edgeGlow: '#38bdf8',
+    spotLeft: 'rgba(125,211,252,0.28)',
+    spotRight: 'rgba(244,114,182,0.24)',
+    lightstickA: '#38bdf8',
+    lightstickB: '#f472b6',
+    endingLine: '청량 100% 사랑해요!! 💙'
+  },
+  girlcrush: {
+    skyTop: '#09090b',
+    skyMid: '#271024',
+    skyBot: '#4c0519',
+    floorMain: '#111827',
+    floorGrid: '#f43f5e',
+    edgeGlow: '#f43f5e',
+    spotLeft: 'rgba(244,63,94,0.32)',
+    spotRight: 'rgba(34,211,238,0.26)',
+    lightstickA: '#f43f5e',
+    lightstickB: '#22d3ee',
+    endingLine: '무대 찢었다!! 1위 가자🔥'
+  },
+  vocaldiva: {
+    skyTop: '#0f0a24',
+    skyMid: '#3b0764',
+    skyBot: '#581c87',
+    floorMain: '#1e1033',
+    floorGrid: '#fbbf24',
+    edgeGlow: '#fbbf24',
+    spotLeft: 'rgba(251,191,36,0.28)',
+    spotRight: 'rgba(192,132,252,0.25)',
+    lightstickA: '#fde047',
+    lightstickB: '#e9d5ff',
+    endingLine: '감동의 라이브였어요 ✨'
+  },
+  kitschpop: {
+    skyTop: '#831843',
+    skyMid: '#db2777',
+    skyBot: '#f472b6',
+    floorMain: '#3b0764',
+    floorGrid: '#facc15',
+    edgeGlow: '#22d3ee',
+    spotLeft: 'rgba(250,204,21,0.28)',
+    spotRight: 'rgba(34,211,238,0.28)',
+    lightstickA: '#facc15',
+    lightstickB: '#22d3ee',
+    endingLine: '윙크 뿅!! 투표해줘요 🩷'
+  }
+};
+
+function PixelLedBackdrop({ conceptId, beat }) {
+  const th = CONCEPT_STAGE_THEMES[conceptId] || CONCEPT_STAGE_THEMES.highteen;
+  const pulse = beat % 2 === 0;
+
+  return (
+    <svg
+      viewBox="0 0 320 110"
+      shapeRendering="crispEdges"
+      preserveAspectRatio="none"
+      className="pixelated h-full w-full"
+      aria-hidden="true"
+    >
+      {/* Sky / LED Panel Gradient Bands (pixel stepped!) */}
+      <rect x="0" y="0" width="320" height="38" fill={th.skyTop} />
+      <rect x="0" y="38" width="320" height="38" fill={th.skyMid} />
+      <rect x="0" y="76" width="320" height="34" fill={th.skyBot} />
+
+      {/* Overhead Steel Pixel Lighting Truss */}
+      <rect x="0" y="0" width="320" height="8" fill="#0f172a" />
+      <rect x="0" y="8" width="320" height="2" fill="#334155" />
+      {[20, 75, 130, 185, 240, 295].map((lx, idx) => (
+        <g key={lx}>
+          <rect x={lx - 4} y="8" width="8" height="5" fill="#1e293b" />
+          <rect
+            x={lx - 3}
+            y="12"
+            width="6"
+            height="3"
+            fill={(idx + beat) % 2 === 0 ? th.edgeGlow : '#fef08a'}
+          />
+        </g>
+      ))}
+
+      {/* Concept-specific Pixel Art LED Screen Motifs */}
+      {conceptId === 'highteen' && (
+        <g>
+          {/* Retro Pixel Sun + Fluffy Pixel Clouds + Sparkling Ocean */}
+          <rect x="255" y="18" width="18" height="18" fill="#fef08a" />
+          <rect x="258" y="21" width="12" height="12" fill="#ffffff" />
+          {/* Clouds */}
+          <rect x={pulse ? 32 : 36} y="24" width="36" height="10" fill="#ffffff" />
+          <rect x={pulse ? 40 : 44} y="18" width="20" height="8" fill="#ffffff" />
+          <rect x={pulse ? 185 : 181} y="30" width="42" height="10" fill="#e0f2fe" />
+          <rect x={pulse ? 195 : 191} y="24" width="22" height="8" fill="#ffffff" />
+          {/* Ocean wave pixels */}
+          <rect x="0" y="88" width="320" height="22" fill="#0284c7" />
+          {[14, 58, 108, 162, 218, 270].map((wx, i) => (
+            <rect
+              key={wx}
+              x={wx + (pulse ? 4 : 0)}
+              y={94 + (i % 2) * 5}
+              width="24"
+              height="3"
+              fill="#7dd3fc"
+            />
+          ))}
+        </g>
+      )}
+
+      {conceptId === 'girlcrush' && (
+        <g>
+          {/* Neon Laser Grid + Cyber Diamond + Electric Bolts */}
+          {[20, 50, 80, 110, 140, 170, 200, 230, 260, 290].map((gx) => (
+            <rect key={gx} x={gx} y="16" width="1" height="94" fill="#f43f5e" opacity="0.28" />
+          ))}
+          {[32, 52, 72, 92].map((gy) => (
+            <rect key={gy} x="0" y={gy} width="320" height="1" fill="#22d3ee" opacity="0.28" />
+          ))}
+          {/* Center Neon Diamond LED */}
+          <polygon
+            points="160,20 198,58 160,96 122,58"
+            fill="none"
+            stroke={pulse ? '#f43f5e' : '#22d3ee'}
+            strokeWidth="4"
+          />
+          <polygon
+            points="160,32 186,58 160,84 134,58"
+            fill="none"
+            stroke={pulse ? '#22d3ee' : '#fde047'}
+            strokeWidth="2"
+          />
+        </g>
+      )}
+
+      {conceptId === 'vocaldiva' && (
+        <g>
+          {/* Golden Pixel Crescent Moon + Twinkling Stars + Floating Musical Notes */}
+          <rect x="248" y="20" width="18" height="18" fill="#fde047" />
+          <rect x="254" y="20" width="12" height="12" fill={th.skyTop} />
+          {[28, 70, 115, 165, 205, 292].map((sx, i) => (
+            <rect
+              key={sx}
+              x={sx}
+              y={22 + (i % 3) * 14}
+              width={pulse && i % 2 === 0 ? 4 : 2}
+              height={pulse && i % 2 === 0 ? 4 : 2}
+              fill="#fef08a"
+            />
+          ))}
+          {/* Cathedral Golden Pillars */}
+          <rect x="18" y="16" width="12" height="94" fill="#78350f" />
+          <rect x="21" y="16" width="4" height="94" fill="#fbbf24" opacity="0.55" />
+          <rect x="290" y="16" width="12" height="94" fill="#78350f" />
+          <rect x="293" y="16" width="4" height="94" fill="#fbbf24" opacity="0.55" />
+        </g>
+      )}
+
+      {conceptId === 'kitschpop' && (
+        <g>
+          {/* Pastel Pixel Checkerboard + Disco Ball + Pixel Hearts */}
+          {Array.from({ length: 16 }).map((_, ix) => (
+            <rect
+              key={ix}
+              x={ix * 20}
+              y={86}
+              width="20"
+              height="12"
+              fill={(ix + beat) % 2 === 0 ? '#fde047' : '#22d3ee'}
+              opacity="0.45"
+            />
+          ))}
+          {/* Pixel Disco Ball */}
+          <rect x="158" y="10" width="4" height="14" fill="#e2e8f0" />
+          <rect x="148" y="24" width="24" height="24" fill="#f8fafc" />
+          <rect x="152" y="28" width="6" height="6" fill={pulse ? '#22d3ee' : '#f472b6'} />
+          <rect x="162" y="28" width="6" height="6" fill={pulse ? '#fde047' : '#a855f7'} />
+          <rect x="152" y="38" width="6" height="6" fill={pulse ? '#f472b6' : '#fde047'} />
+          <rect x="162" y="38" width="6" height="6" fill={pulse ? '#a855f7' : '#22d3ee'} />
+        </g>
+      )}
+
+      {/* Pixel LED Equalizer Bars Along Back Stage Rim */}
+      {Array.from({ length: 24 }).map((_, idx) => {
+        const barH = 10 + (((idx * 17 + beat * 11) % 24));
+        return (
+          <rect
+            key={idx}
+            x={8 + idx * 13}
+            y={108 - barH}
+            width="8"
+            height={barH}
+            fill={idx % 2 === 0 ? th.edgeGlow : '#fde047'}
+            opacity="0.58"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * Compute smooth choreography formation positions (% left, vertical depth px)
+ * phase 0: V-formation | phase 1: Cross-over / Diamond dance | phase 2: Ending Fairy!
+ */
+function getMemberFormation(idx, total, formationPhase, mvpIndex) {
+  const n = Math.max(1, total);
+  const spread = n <= 4 ? 17 : n <= 6 ? 14 : 10.5;
+  const centerIdx = (n - 1) / 2;
+
+  if (formationPhase === 2) {
+    // ENDING FAIRY! MVP steps right to center-front, teammates form cheering arc behind
+    if (idx === mvpIndex) {
+      return { leftPct: 50, offsetY: 16, zIndex: 30, isEndingFocus: true };
+    }
+    const others = [];
+    for (let i = 0; i < n; i += 1) if (i !== mvpIndex) others.push(i);
+    const pos = others.indexOf(idx);
+    const oCenter = (others.length - 1) / 2;
+    const xOffset = (pos - oCenter) * (spread + 2.5);
+    return {
+      leftPct: Math.max(11, Math.min(89, 50 + xOffset)),
+      offsetY: -14,
+      zIndex: 12,
+      isEndingFocus: false
+    };
+  }
+
+  if (formationPhase === 1) {
+    // HIGHLIGHT CROSS-OVER FORMATION (members dynamically swap sides!)
+    const swapped = (idx + 1) % n;
+    const dist = Math.abs(swapped - centerIdx);
+    const xOffset = (swapped - centerIdx) * (spread + 1.5);
+    return {
+      leftPct: Math.max(10, Math.min(90, 50 + xOffset)),
+      offsetY: Math.round(dist * 7 - 6),
+      zIndex: 20 - Math.round(dist),
+      isEndingFocus: false
+    };
+  }
+
+  // Phase 0: Classic K-POP V-Formation (center forward!)
+  const dist = Math.abs(idx - centerIdx);
+  const xOffset = (idx - centerIdx) * spread;
+  return {
+    leftPct: Math.max(10, Math.min(90, 50 + xOffset)),
+    offsetY: Math.round((centerIdx - dist) * 8),
+    zIndex: 25 - Math.round(dist),
+    isEndingFocus: false
+  };
+}
+
+/**
+ * 4 Official Korean Music Shows (뮤직뱅크 / 쇼! 음악중심 / 인기가요 / 엠카운트다운)
+ * - Real broadcast show SVG logos
+ * - Full 16-bit Pixel-Art Concert Stage with formation choreography & Ending Fairy
+ * - Escalating K-POP Stage BGM + Suspense Drumroll + 1st Place Fanfare
+ * - 100% Deterministic 5-category Inkigayo-style Broadcast Scoreboard
+ */
+export default function MusicShowStage({
+  teams = [],
+  liveMaster,
+  brandingMap = {},
+  teamTracksMap = {},
+  votes = {},
+  showResultsMap = {},
+  onSaveShowResult
+}) {
+  const [activeShowId, setActiveShowId] = useState('inkigayo');
+  const [stagePhase, setStagePhase] = useState('idle'); // 'idle' | 'performing' | 'counting' | 'result'
+  const [performingIdx, setPerformingIdx] = useState(0);
+  const [formationPhase, setFormationPhase] = useState(0); // 0: V-form, 1: Cross-over, 2: Ending Fairy
+  const [beatTick, setBeatTick] = useState(0);
+  const [pendingResult, setPendingResult] = useState(null);
+  const timersRef = useRef([]);
+
+  const clearTimers = () => {
+    timersRef.current.forEach((t) => clearTimeout(t));
+    timersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      sound.stopStageBgm();
+    };
+  }, []);
+
+  // Synchronized dance beat clock matching the performing group's exact song BPM!
+  const performingTrack =
+    stagePhase === 'performing' && pendingResult?.entries?.[performingIdx]
+      ? pendingResult.entries[performingIdx].track
+      : null;
+
+  useEffect(() => {
+    if (stagePhase !== 'performing') return undefined;
+    const beatMs = performingTrack ? Math.round(performingTrack.tempoMs * 2) : 220;
+    const t = setInterval(() => {
+      setBeatTick((b) => (b + 1) % 16);
+    }, beatMs);
+    return () => clearInterval(t);
+  }, [stagePhase, performingTrack]);
+
+  const currentShow = useMemo(
+    () => MUSIC_SHOWS.find((s) => s.id === activeShowId) || MUSIC_SHOWS[2],
+    [activeShowId]
+  );
+
+  const displayedResult =
+    stagePhase === 'result' && pendingResult
+      ? pendingResult
+      : showResultsMap[activeShowId] || null;
+
+  const crownCounts = useMemo(() => {
+    const map = {};
+    Object.values(showResultsMap || {}).forEach((sr) => {
+      if (sr?.winner?.team?.id) {
+        map[sr.winner.team.id] = (map[sr.winner.team.id] || 0) + 1;
+      }
+    });
+    return map;
+  }, [showResultsMap]);
+
+  const startMusicShow = (showId) => {
+    clearTimers();
+    sound.stopStageBgm();
+
+    setActiveShowId(showId);
+    const rawResult = simulateSingleMusicShow(showId, teams, brandingMap, votes);
+    // Assign every participating group its own distinct debut song matching its concept!
+    const usedTrackIds = new Set();
+    const enrichedEntries = rawResult.entries.map((entry) => {
+      const presetTrack = teamTracksMap?.[entry.team.id];
+      if (presetTrack && !usedTrackIds.has(presetTrack.id)) {
+        usedTrackIds.add(presetTrack.id);
+        return { ...entry, track: presetTrack };
+      }
+      const teamKey = `${entry.team.id}_${entry.displayName}_${(entry.team.roster || []).join(',')}`;
+      const track = selectGroupTrack(entry.conceptId, teamKey, usedTrackIds);
+      return { ...entry, track };
+    });
+    const result = {
+      ...rawResult,
+      entries: enrichedEntries,
+      winner: enrichedEntries[0] || null
+    };
+    setPendingResult(result);
+    setPerformingIdx(0);
+    setFormationPhase(0);
+    setBeatTick(0);
+    setStagePhase('performing');
+
+    const entries = result.entries;
+    const stageDurationMs = 4500; // 3 distinct choreography phases per team!
+
+    const playTeamStage = (idx) => {
+      if (idx >= entries.length) {
+        sound.stopStageBgm();
+        setStagePhase('counting');
+        sound.playDrumroll(1.35);
+        const revealTimer = setTimeout(() => {
+          sound.playAwardFanfare();
+          setStagePhase('result');
+          onSaveShowResult?.(showId, result);
+        }, 1450);
+        timersRef.current.push(revealTimer);
+        return;
+      }
+
+      setPerformingIdx(idx);
+      setFormationPhase(0);
+      sound.startStageBgm(entries[idx].conceptId, entries[idx].track);
+
+      // Formation shifts smoothly during the live stage!
+      timersRef.current.push(setTimeout(() => setFormationPhase(1), 1500));
+      timersRef.current.push(setTimeout(() => setFormationPhase(2), 3050));
+
+      const nextTimer = setTimeout(() => {
+        playTeamStage(idx + 1);
+      }, stageDurationMs);
+      timersRef.current.push(nextTimer);
+    };
+
+    playTeamStage(0);
+  };
+
+  const handleSkipToResult = () => {
+    clearTimers();
+    sound.stopStageBgm();
+    if (pendingResult) {
+      sound.playAwardFanfare();
+      setStagePhase('result');
+      onSaveShowResult?.(activeShowId, pendingResult);
+    }
+  };
+
+  const performingEntry =
+    stagePhase === 'performing' && pendingResult?.entries?.[performingIdx]
+      ? pendingResult.entries[performingIdx]
+      : null;
+
+  const conceptTheme =
+    CONCEPT_STAGE_THEMES[performingEntry?.conceptId] || CONCEPT_STAGE_THEMES.highteen;
+
+  const stageMembers = useMemo(() => {
+    if (!performingEntry) return [];
+    return (performingEntry.team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+  }, [performingEntry]);
+
+  const mvpIndex = useMemo(() => {
+    if (!performingEntry?.mvp || !stageMembers.length) return Math.floor(stageMembers.length / 2);
+    const idx = stageMembers.findIndex((m) => m.id === performingEntry.mvp.id);
+    return idx >= 0 ? idx : Math.floor(stageMembers.length / 2);
+  }, [performingEntry, stageMembers]);
+
+  return (
+    <div className="space-y-6">
+      {/* 4 OFFICIAL KOREAN MUSIC SHOW BUTTONS WITH REAL LOGOS */}
+      <div className="rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-5 shadow-2xl">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-black text-white">📺 대한민국 4대 음악방송 라이브 배틀</h2>
+            <p className="mt-0.5 text-xs font-medium text-slate-400">
+              원하는 음악방송 무대를 선택해 데뷔 무대를 펼치세요 · 스탯·시너지·그룹명·컨셉·투표가
+              모든 점수에 직접 반영됩니다
+            </p>
+          </div>
+          {stagePhase === 'performing' && (
+            <span className="flex items-center gap-1.5 rounded-full border border-pink-400/50 bg-pink-500/20 px-3 py-1 text-xs font-black text-pink-200 animate-pulse">
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>LIVE BGM ON AIR</span>
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {MUSIC_SHOWS.map((show) => {
+            const doneResult = showResultsMap[show.id];
+            const isSelected = activeShowId === show.id;
+            return (
+              <button
+                key={show.id}
+                type="button"
+                onClick={() => startMusicShow(show.id)}
+                className={`group relative flex flex-col items-start justify-between gap-2.5 rounded-2xl border-2 p-3.5 text-left transition ${
+                  isSelected
+                    ? `${show.borderGlow} bg-slate-900 shadow-[0_0_24px_rgba(244,114,182,0.22)]`
+                    : 'border-slate-700/80 bg-[#171f34] hover:border-slate-500 hover:bg-[#1c2640]'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <MusicShowLogo showId={show.id} size="sm" />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white group-hover:bg-pink-500">
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                  </span>
+                </div>
+
+                <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold">
+                  <span className="text-slate-400">
+                    음원 {show.weights.digital}% · SNS {show.weights.sns}% · 방송{' '}
+                    {show.weights.broadcast}%
+                  </span>
+                </div>
+
+                {doneResult?.winner ? (
+                  <div className="w-full truncate rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-200">
+                    🏆 1위: {doneResult.winner.displayName} ({doneResult.winner.total.toLocaleString()})
+                  </div>
+                ) : (
+                  <div className="w-full rounded-lg bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-400">
+                    클릭하여 라이브 무대 시작 →
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ===================================================================
+          REAL 16-BIT PIXEL-ART CONCERT STAGE (Truss + LED Wall + Choreography!)
+         =================================================================== */}
+      {stagePhase === 'performing' && performingEntry && (
+        <div className="relative overflow-hidden rounded-3xl border-2 border-white/25 bg-[#090c18] shadow-[0_24px_70px_rgba(0,0,0,0.9)]">
+          {/* Broadcast Top HUD Bar */}
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/75 px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-black text-white shadow">
+                <span className="h-2 w-2 rounded-full bg-white animate-ping" />
+                ON AIR
+              </span>
+              <MusicShowLogo showId={currentShow.id} size="sm" />
+              <span className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-black text-amber-200">
+                STAGE {performingIdx + 1} / {pendingResult.entries.length} ·{' '}
+                {formationPhase === 0
+                  ? '🎵 인트로 칼군무'
+                  : formationPhase === 1
+                    ? '🔥 하이라이트 대형 전환'
+                    : '💖 엔딩 요정 클로즈업!'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSkipToResult}
+              className="flex items-center gap-1 rounded-xl border border-white/25 bg-slate-900/90 px-3 py-1.5 text-xs font-black text-slate-200 hover:border-amber-300 hover:text-amber-200"
+            >
+              <FastForward className="h-3.5 w-3.5" />
+              <span>무대 스킵 · 바로 집계표 보기</span>
+            </button>
+          </div>
+
+          {/* ACTUAL PIXEL-ART MUSIC SHOW STAGE VIEWPORT */}
+          <div className="relative h-[370px] w-full overflow-hidden sm:h-[400px]">
+            {/* 1) Pixel LED Backdrop Wall & Overhead Lighting Truss */}
+            <div className="absolute inset-x-0 top-0 h-[62%]">
+              <PixelLedBackdrop conceptId={performingEntry.conceptId} beat={beatTick} />
+            </div>
+
+            {/* 2) Sweeping Angled Concert Spotlight Beams */}
+            <div
+              className="pointer-events-none absolute -top-6 left-[18%] h-[340px] w-36 origin-top transition-transform duration-500 blur-xl"
+              style={{
+                background: `linear-gradient(to bottom, ${conceptTheme.spotLeft}, transparent)`,
+                transform: `rotate(${beatTick % 4 < 2 ? -14 : 10}deg)`
+              }}
+            />
+            <div
+              className="pointer-events-none absolute -top-6 right-[18%] h-[340px] w-36 origin-top transition-transform duration-500 blur-xl"
+              style={{
+                background: `linear-gradient(to bottom, ${conceptTheme.spotRight}, transparent)`,
+                transform: `rotate(${beatTick % 4 < 2 ? 14 : -10}deg)`
+              }}
+            />
+
+            {/* 3) Group Headline Banner + Unique Debut Song Title Mounted on LED Wall */}
+            <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex flex-col items-center px-3 text-center">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/30 bg-black/70 px-3 py-1 text-[11px] font-black text-amber-200 shadow-lg backdrop-blur-sm">
+                <AgencyLogo agency={performingEntry.team.agency} size={18} />
+                <span>{performingEntry.conceptLabel}</span>
+                {performingEntry.track && (
+                  <span className="rounded-full bg-pink-500/30 px-2 py-0.5 text-[10px] text-pink-100">
+                    ♪ {performingEntry.track.title} ({performingEntry.track.bpm} BPM)
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 font-display text-2xl tracking-wider text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)] sm:text-3xl">
+                {performingEntry.displayName}
+              </div>
+            </div>
+
+            {/* 4) 3D Perspective Illuminated Pixel Stage Floor + Monitor Speakers */}
+            <div
+              className="absolute inset-x-0 bottom-0 h-[42%] border-t-4"
+              style={{
+                backgroundColor: conceptTheme.floorMain,
+                borderColor: conceptTheme.edgeGlow,
+                boxShadow: `inset 0 12px 26px rgba(0,0,0,0.45), 0 -4px 20px ${conceptTheme.edgeGlow}`
+              }}
+            >
+              {/* Pixel Stage Perspective Floor Grid SVG */}
+              <svg
+                viewBox="0 0 320 90"
+                shapeRendering="crispEdges"
+                preserveAspectRatio="none"
+                className="pixelated h-full w-full opacity-45"
+                aria-hidden="true"
+              >
+                {[18, 36, 56, 76].map((y) => (
+                  <rect key={y} x="0" y={y} width="320" height="2" fill={conceptTheme.floorGrid} />
+                ))}
+                {[40, 80, 120, 160, 200, 240, 280].map((x) => (
+                  <line
+                    key={x}
+                    x1={x}
+                    y1="0"
+                    x2={160 + (x - 160) * 1.65}
+                    y2="90"
+                    stroke={conceptTheme.floorGrid}
+                    strokeWidth="2"
+                  />
+                ))}
+                {/* Pixel Stage Floor Monitor Speakers Left & Right */}
+                <rect x="8" y="42" width="24" height="14" fill="#090d16" stroke="#475569" strokeWidth="2" />
+                <rect x="288" y="42" width="24" height="14" fill="#090d16" stroke="#475569" strokeWidth="2" />
+              </svg>
+            </div>
+
+            {/* 5) DANCING CHIBI PIXEL IDOLS IN REAL FORMATION BLOCKING! */}
+            <div className="absolute inset-x-0 bottom-[42px] z-20 h-[165px]">
+              {stageMembers.map((idol, idx) => {
+                const form = getMemberFormation(idx, stageMembers.length, formationPhase, mvpIndex);
+                const isEndingFocus = form.isEndingFocus;
+                return (
+                  <div
+                    key={idol.id}
+                    className="absolute bottom-0 -translate-x-1/2 transition-all duration-700 ease-in-out"
+                    style={{
+                      left: `${form.leftPct}%`,
+                      transform: `translate(-50%, ${form.offsetY}px) scale(${isEndingFocus ? 1.18 : 1})`,
+                      zIndex: form.zIndex
+                    }}
+                  >
+                    <PixelIdolSprite
+                      idol={idol}
+                      liveMaster={liveMaster}
+                      conceptId={performingEntry.conceptId}
+                      mode={isEndingFocus ? 'ending' : 'dance'}
+                      frame={(beatTick + (idx % 2 === 0 ? 0 : 2)) % 4}
+                      size={stageMembers.length >= 7 ? 'sm' : 'md'}
+                      speechBubble={isEndingFocus ? conceptTheme.endingLine : ''}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 6) Foreground Pixel Audience Silhouettes Waving Glowing Lightsticks! */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-around bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2 pt-3 pb-1">
+              {Array.from({ length: 16 }).map((_, i) => (
+                <div key={i} className="flex flex-col items-center">
+                  <div
+                    className="anim-lightstick mb-0.5 flex flex-col items-center"
+                    style={{ animationDelay: `${(i % 4) * 120}ms` }}
+                  >
+                    <div
+                      className="h-2.5 w-2.5"
+                      style={{
+                        backgroundColor:
+                          i % 2 === 0 ? conceptTheme.lightstickA : conceptTheme.lightstickB,
+                        boxShadow: `0 0 8px ${
+                          i % 2 === 0 ? conceptTheme.lightstickA : conceptTheme.lightstickB
+                        }`
+                      }}
+                    />
+                    <div className="h-2 w-0.5 bg-slate-300" />
+                  </div>
+                  {/* Pixel Fan Head Silhouette */}
+                  <div className="h-3 w-4 rounded-t-sm bg-slate-950 ring-1 ring-white/10" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUSPENSE SCORE COUNTING OVERLAY */}
+      {stagePhase === 'counting' && (
+        <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-amber-400/70 bg-gradient-to-br from-[#161c33] via-[#1c1433] to-[#111524] py-16 text-center shadow-2xl">
+          <MusicShowLogo showId={currentShow.id} size="lg" />
+          <div className="mt-4 text-xs font-black tracking-[0.2em] text-amber-300 animate-pulse">
+            {currentShow.channel} · {currentShow.name} 1위 발표 직전
+          </div>
+          <h3 className="mt-2 text-2xl font-black text-white">
+            음원 · 음반 · 동영상/SNS · 방송 · 투표 점수 집계 중...
+          </h3>
+        </div>
+      )}
+
+      {/* ===================================================================
+          SIMPLIFIED INKIGAYO-STYLE BROADCAST SCOREBOARD
+         =================================================================== */}
+      {displayedResult && stagePhase !== 'performing' && stagePhase !== 'counting' && (
+        <div className="space-y-5">
+          <div className="overflow-hidden rounded-3xl border-2 border-pink-400/70 bg-gradient-to-br from-[#111738] via-[#161e47] to-[#231442] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] sm:p-6">
+            {/* Winner Banner */}
+            {displayedResult.winner && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/15 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <MusicShowLogo showId={displayedResult.show.id} size="sm" />
+                  <AgencyLogo agency={displayedResult.winner.team.agency} size={38} />
+                  <div>
+                    <div className="text-[11px] font-black tracking-wider text-amber-300">
+                      🏆 {displayedResult.show.name} 이번 주 1위!
+                    </div>
+                    <div className="text-lg font-black text-white">
+                      {displayedResult.winner.displayName}{' '}
+                      <span className="text-xs font-bold text-slate-300">
+                        ({displayedResult.winner.team.name})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-bold text-amber-200">최종 총점</div>
+                  <div className="font-mono text-2xl font-black text-amber-300">
+                    {displayedResult.winner.total.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Simplified Broadcast 5-Category Matrix */}
+            <div className="overflow-x-auto pt-3 pb-1">
+              <div
+                className="grid gap-2 sm:gap-2.5"
+                style={{
+                  minWidth: `${160 + displayedResult.entries.length * 135}px`,
+                  gridTemplateColumns: `160px repeat(${displayedResult.entries.length}, minmax(130px, 1fr))`
+                }}
+              >
+                {/* Top-Left Broadcast Show Logo Tile */}
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/15 bg-slate-950/70 p-2.5 text-center shadow-lg">
+                  <MusicShowLogo showId={displayedResult.show.id} size="md" />
+                  <div className="mt-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-extrabold text-cyan-200">
+                    {displayedResult.show.channel} 1위 집계표
+                  </div>
+                </div>
+
+                {/* Team Header Columns with Chibi Pixel Center */}
+                {displayedResult.entries.map((entry, idx) => (
+                  <div
+                    key={entry.team.id}
+                    className={`relative flex flex-col items-center justify-between rounded-2xl border-2 p-2.5 text-center ${
+                      idx === 0
+                        ? 'border-amber-300 bg-gradient-to-b from-pink-500/35 to-fuchsia-900/50 shadow-[0_0_20px_rgba(251,191,36,0.3)]'
+                        : 'border-pink-400/50 bg-[#1c2350]/90'
+                    }`}
+                  >
+                    {idx === 0 && (
+                      <span className="absolute -top-2.5 right-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950 shadow">
+                        1ST
+                      </span>
+                    )}
+                    {entry.mvp && (
+                      <PixelIdolSprite
+                        idol={entry.mvp}
+                        liveMaster={liveMaster}
+                        conceptId={entry.conceptId}
+                        mode={idx === 0 ? 'trophy' : 'idle'}
+                        size="sm"
+                        showName={false}
+                      />
+                    )}
+                    <div className="mt-1 w-full">
+                      <div className="truncate text-sm font-black text-white">
+                        {entry.displayName}
+                      </div>
+                      <div className="truncate text-[10px] font-bold text-cyan-200">
+                        {entry.conceptLabel}
+                      </div>
+                      {entry.track && (
+                        <div className="mt-0.5 truncate text-[9.5px] font-bold text-pink-200/90">
+                          ♪ {entry.track.title}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {/* 5 Official Scoring Rows: 음원 / 음반 / 동영상·SNS / 방송 / 투표(사전/실시간) */}
+                {SCORE_CATEGORIES.map((cat) => (
+                  <React.Fragment key={cat.key}>
+                    <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 px-3 py-2 text-xs font-black text-slate-950 shadow">
+                      <span>{cat.label}</span>
+                      <span className="rounded bg-black/20 px-1.5 py-0.5 text-[10px] text-white">
+                        {displayedResult.show.weights[cat.key]}%
+                      </span>
+                    </div>
+                    {displayedResult.entries.map((entry, idx) => (
+                      <div
+                        key={`${cat.key}_${entry.team.id}`}
+                        className={`flex items-center justify-center rounded-xl border px-3 py-2 font-mono text-base font-black ${
+                          idx === 0
+                            ? 'border-pink-300/60 bg-white text-slate-950'
+                            : 'border-slate-700/80 bg-white/90 text-slate-900'
+                        }`}
+                      >
+                        {entry.scores[cat.key].toLocaleString()}
+                      </div>
+                    ))}
+                  </React.Fragment>
+                ))}
+
+                {/* TOTAL SCORE ROW */}
+                <div className="flex items-center justify-center rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 px-3 py-3 text-sm font-black text-white shadow">
+                  총점
+                </div>
+                {displayedResult.entries.map((entry, idx) => (
+                  <div
+                    key={`tot_${entry.team.id}`}
+                    className={`flex items-center justify-center rounded-xl px-3 py-3 font-mono text-xl font-black shadow ${
+                      idx === 0
+                        ? 'bg-gradient-to-r from-pink-500 via-rose-500 to-pink-500 text-amber-300 ring-2 ring-amber-300'
+                        : 'bg-gradient-to-r from-pink-600/80 to-rose-600/80 text-white'
+                    }`}
+                  >
+                    {entry.total.toLocaleString()}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 4-Show Crown Tracker Summary */}
+          {Object.keys(showResultsMap).length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-[#171f34] px-4 py-3 text-xs">
+              <div className="flex items-center gap-2 font-black text-amber-300">
+                <Trophy className="h-4 w-4" />
+                <span>4대 음방 누적 1위 트로피 현황 ({Object.keys(showResultsMap).length}/4 완료)</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {teams.map((t) => {
+                  const wins = crownCounts[t.id] || 0;
+                  const gName = brandingMap[t.id]?.groupName || t.name;
+                  return (
+                    <span
+                      key={t.id}
+                      className={`rounded-lg border px-2.5 py-1 font-black ${
+                        wins > 0
+                          ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-700 bg-slate-900 text-slate-400'
+                      }`}
+                    >
+                      {gName}: {wins}관왕
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {stagePhase === 'idle' && !displayedResult && (
+        <div className="rounded-2xl border border-dashed border-slate-700 bg-[#151c30]/70 py-12 text-center">
+          <Sparkles className="mx-auto h-8 w-8 text-pink-400" />
+          <p className="mt-2 text-sm font-bold text-slate-300">
+            위 4개의 음악방송(<strong>뮤직뱅크 · 쇼! 음악중심 · 인기가요 · 엠카운트다운</strong>) 중
+            하나를 선택해 라이브 무대를 시작하세요!
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

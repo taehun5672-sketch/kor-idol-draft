@@ -1,0 +1,713 @@
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, FastForward, Play, RotateCcw, Sparkles, Trophy } from 'lucide-react';
+import { IDOL_MAP } from '../data/idols';
+import { AgencyLogo } from '../data/agencyLogos';
+import { sound } from '../utils/sound';
+import PixelIdolSprite, { PixelMcSprite } from './PixelIdolSprite';
+
+/**
+ * Custom Metallic Award Trophy SVG Graphics (7 distinct emblems + KOR Grand Awards logo)
+ */
+export function AwardTrophySvg({ type = 'daesang', size = 56 }) {
+  const renderArt = () => {
+    switch (type) {
+      case 'tiara':
+        return (
+          <g>
+            <path d="M12 44 L18 22 L27 32 L32 14 L37 32 L46 22 L52 44 Z" fill="#f472b6" stroke="#fdf2f8" strokeWidth="2.5" strokeLinejoin="round" />
+            <circle cx="32" cy="12" r="4" fill="#fde047" />
+            <circle cx="18" cy="20" r="3" fill="#fbcfe8" />
+            <circle cx="46" cy="20" r="3" fill="#fbcfe8" />
+            <rect x="12" y="45" width="40" height="7" rx="3" fill="#be185d" stroke="#fbcfe8" strokeWidth="1.5" />
+          </g>
+        );
+      case 'mic':
+        return (
+          <g>
+            <rect x="24" y="10" width="16" height="22" rx="8" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="2.5" />
+            <line x1="25" y1="18" x2="39" y2="18" stroke="#0c4a6e" strokeWidth="2" />
+            <line x1="25" y1="24" x2="39" y2="24" stroke="#0c4a6e" strokeWidth="2" />
+            <path d="M18 26 A14 14 0 0 0 46 26" fill="none" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" />
+            <line x1="32" y1="40" x2="32" y2="50" stroke="#fde047" strokeWidth="4" />
+            <rect x="20" y="49" width="24" height="6" rx="3" fill="#0284c7" stroke="#bae6fd" strokeWidth="1.5" />
+          </g>
+        );
+      case 'star':
+        return (
+          <g>
+            <polygon
+              points="32,8 39,23 55,25 43,36 46,52 32,44 18,52 21,36 9,25 25,23"
+              fill="#34d399"
+              stroke="#ecfdf5"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+            <polygon points="32,16 36,26 46,27 38,34 40,44 32,39 24,44 26,34 18,27 28,26" fill="#fef08a" />
+          </g>
+        );
+      case 'gem':
+        return (
+          <g>
+            <polygon points="20,12 44,12 54,26 32,54 10,26" fill="#22d3ee" stroke="#ecfeff" strokeWidth="2.5" strokeLinejoin="round" />
+            <polygon points="20,12 32,26 44,12" fill="#a5f3fc" />
+            <polygon points="10,26 32,26 32,54" fill="#0891b2" opacity="0.6" />
+          </g>
+        );
+      case 'flame':
+        return (
+          <g>
+            <path d="M32 8 C42 20 50 28 48 40 C46 50 38 55 32 55 C24 55 16 48 16 38 C16 28 24 22 26 14 C28 19 31 20 32 8 Z" fill="#f97316" stroke="#ffedd5" strokeWidth="2.5" strokeLinejoin="round" />
+            <path d="M32 26 C38 33 40 39 38 45 C36 49 33 50 32 50 C28 50 25 46 26 41 C27 36 30 33 32 26 Z" fill="#fde047" />
+          </g>
+        );
+      case 'scales':
+        return (
+          <g>
+            <line x1="32" y1="12" x2="32" y2="50" stroke="#c4b5fd" strokeWidth="4" strokeLinecap="round" />
+            <line x1="14" y1="20" x2="50" y2="20" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M10 34 Q16 42 22 34 Z" fill="#a78bfa" stroke="#f5f3ff" strokeWidth="2" />
+            <path d="M42 34 Q48 42 54 34 Z" fill="#a78bfa" stroke="#f5f3ff" strokeWidth="2" />
+            <line x1="16" y1="20" x2="16" y2="34" stroke="#ddd6fe" strokeWidth="2" />
+            <line x1="48" y1="20" x2="48" y2="34" stroke="#ddd6fe" strokeWidth="2" />
+            <rect x="20" y="49" width="24" height="6" rx="3" fill="#6d28d9" stroke="#ddd6fe" strokeWidth="1.5" />
+          </g>
+        );
+      case 'daesang':
+      default:
+        return (
+          <g>
+            <path d="M16 14 L8 14 C8 25 14 30 20 30" fill="none" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M48 14 L56 14 C56 25 50 30 44 30" fill="none" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M16 10 L48 10 L45 30 C44 37 38 41 32 41 C26 41 20 37 19 30 Z" fill="#fbbf24" stroke="#fef9c3" strokeWidth="2.5" />
+            <polygon points="32,15 34.5,21 41,21 35.8,24.8 37.8,31 32,27.2 26.2,31 28.2,24.8 23,21 29.5,21" fill="#ffffff" />
+            <rect x="29" y="40" width="6" height="8" fill="#d97706" />
+            <rect x="18" y="48" width="28" height="8" rx="3" fill="#92400e" stroke="#fde68a" strokeWidth="2" />
+          </g>
+        );
+    }
+  };
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" className="shrink-0 select-none drop-shadow-[0_4px_14px_rgba(251,191,36,0.4)]">
+      {renderArt()}
+    </svg>
+  );
+}
+
+/**
+ * 16-Bit Pixel-Art Grand Awards Hall Backdrop (Velvet Curtains, Golden Pillars, LED Crown Wall, Red Carpet & Mic Podium!)
+ */
+function PixelAwardsHallBackdrop({ isDaesang, awardTitle, showFlash }) {
+  return (
+    <svg
+      viewBox="0 0 360 190"
+      shapeRendering="crispEdges"
+      preserveAspectRatio="none"
+      className="pixelated h-full w-full"
+      aria-hidden="true"
+    >
+      {/* Grand Auditorium Dark Sky Wall */}
+      <rect x="0" y="0" width="360" height="122" fill={isDaesang ? '#180d07' : '#0f1024'} />
+
+      {/* Glittering Pixel Gold Starfield */}
+      {[42, 74, 118, 152, 198, 240, 286, 318].map((sx, i) => (
+        <rect
+          key={sx}
+          x={sx}
+          y={16 + (i % 3) * 14}
+          width={showFlash && i % 2 === 0 ? 4 : 2}
+          height={showFlash && i % 2 === 0 ? 4 : 2}
+          fill="#fde047"
+          opacity={showFlash ? 0.95 : 0.55}
+        />
+      ))}
+
+      {/* Giant Center Ceremony LED Screen */}
+      <rect
+        x="76"
+        y="16"
+        width="208"
+        height="72"
+        fill={isDaesang ? '#291708' : '#1b1438'}
+        stroke="#fbbf24"
+        strokeWidth="3"
+      />
+      <rect x="82" y="22" width="196" height="60" fill="none" stroke="#f59e0b" strokeWidth="1" opacity="0.55" />
+      {/* Pixel Golden Laurel Wreath Emblem on LED */}
+      <rect x="168" y="28" width="24" height="4" fill="#fbbf24" />
+      <rect x="174" y="24" width="12" height="4" fill="#fde047" />
+      <text
+        x="180"
+        y="48"
+        textAnchor="middle"
+        fontSize="9"
+        fontWeight="900"
+        fill="#fde047"
+        fontFamily="sans-serif"
+        letterSpacing="1.5"
+      >
+        KOR 2026 GRAND AWARDS
+      </text>
+      <text
+        x="180"
+        y="68"
+        textAnchor="middle"
+        fontSize="13"
+        fontWeight="900"
+        fill="#ffffff"
+        fontFamily="sans-serif"
+      >
+        {awardTitle || 'OFFICIAL CEREMONY'}
+      </text>
+
+      {/* Ornate Golden Pixel Columns */}
+      <rect x="44" y="10" width="16" height="112" fill="#92400e" />
+      <rect x="48" y="10" width="5" height="112" fill="#fbbf24" opacity="0.7" />
+      <rect x="40" y="10" width="24" height="6" fill="#fde047" />
+      <rect x="300" y="10" width="16" height="112" fill="#92400e" />
+      <rect x="304" y="10" width="5" height="112" fill="#fbbf24" opacity="0.7" />
+      <rect x="296" y="10" width="24" height="6" fill="#fde047" />
+
+      {/* Royal Red Velvet Curtains Left & Right */}
+      <rect x="0" y="0" width="38" height="122" fill="#7f1d1d" />
+      <rect x="10" y="0" width="8" height="122" fill="#991b1b" />
+      <rect x="26" y="0" width="6" height="122" fill="#450a0a" />
+      <rect x="322" y="0" width="38" height="122" fill="#7f1d1d" />
+      <rect x="332" y="0" width="8" height="122" fill="#991b1b" />
+      <rect x="348" y="0" width="6" height="122" fill="#450a0a" />
+
+      {/* Elevated Golden Stage Apron & Red Carpet Floor */}
+      <rect x="0" y="122" width="360" height="4" fill="#fbbf24" />
+      <rect x="0" y="126" width="360" height="64" fill="#1e1528" />
+      {/* Red Carpet Walkway across the stage! */}
+      <polygon points="48,126 312,126 346,190 14,190" fill="#991b1b" />
+      <polygon points="56,126 304,126 336,190 24,190" fill="#b91c1c" />
+      {/* Gold Carpet Trim Lines */}
+      <line x1="56" y1="126" x2="24" y2="190" stroke="#fde047" strokeWidth="2" />
+      <line x1="304" y1="126" x2="336" y2="190" stroke="#fde047" strokeWidth="2" />
+
+      {/* Classic Golden Awards Standing Microphone Podium (Center-Left!) */}
+      <rect x="118" y="114" width="32" height="32" fill="#1e1b2e" stroke="#fbbf24" strokeWidth="2" />
+      <rect x="122" y="118" width="24" height="10" fill="#fbbf24" />
+      <text x="134" y="126" textAnchor="middle" fontSize="6.5" fontWeight="900" fill="#0f172a" fontFamily="sans-serif">
+        KOR
+      </text>
+      {/* Standing Mic Pole */}
+      <rect x="133" y="98" width="2" height="16" fill="#cbd5e1" />
+      <rect x="131" y="94" width="6" height="5" fill="#f8fafc" />
+    </svg>
+  );
+}
+
+const SPEECH_LINES = {
+  visual: '비주얼상 감사합니다!! 💖',
+  vocal: '노래로 보답할게요!! 🎤',
+  variety: '예능도 본업도 최고!! ✨',
+  value: '저를 믿고 뽑아주셔서 감사해요! 💎',
+  perf: '우리 팀 칼군무 최고!! 🔥',
+  balance: '완벽한 팀워크 덕분이에요!! 🏆',
+  daesang: '대상이라니!! 팬 여러분 사랑해요!! 😭🏆'
+};
+
+/**
+ * MAMA-Style Live Awards Ceremony with Real Pixel-Art Auditorium & MC Trophy Handoff
+ * Phases per award:
+ *  - 'suspense': MC announces nominees at podium + escalating drumroll/riser
+ *  - 'walk': Winner pixel character(s) march across the red carpet to the MC!
+ *  - 'handoff': MC presents the gleaming golden trophy -> Winner raises trophy at podium mic + speech bubble + confetti!
+ */
+export default function AwardsCeremony({
+  awards = [],
+  liveMaster,
+  brandingMap = {},
+  initialCompleted = false,
+  onComplete
+}) {
+  // 'ready' | 'suspense' | 'walk' | 'handoff' | 'summary'
+  const [phase, setPhase] = useState(initialCompleted ? 'summary' : 'ready');
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const [flashPulse, setFlashPulse] = useState(false);
+
+  const finishCeremony = () => {
+    setPhase('summary');
+    onComplete?.();
+  };
+
+  const currentAward = awards[currentIndex] || null;
+  const isDaesang = currentAward?.scope === 'daesang';
+
+  // Camera flash pulse on stage during walk & handoff!
+  useEffect(() => {
+    if (phase !== 'walk' && phase !== 'handoff') return undefined;
+    const t = setInterval(() => setFlashPulse((v) => !v), 360);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  // Step 1: Suspense Drumroll -> Reveal & Winner Walks to MC!
+  useEffect(() => {
+    if (phase !== 'suspense' || !currentAward) return undefined;
+    sound.playDrumroll(isDaesang ? 2.1 : 1.35);
+    const t = setTimeout(() => {
+      if (isDaesang) {
+        sound.playDaesangFanfare();
+      } else {
+        sound.playAwardFanfare();
+      }
+      setPhase('walk');
+    }, isDaesang ? 2200 : 1450);
+    return () => clearTimeout(t);
+  }, [phase, currentIndex, isDaesang]);
+
+  // Step 2: Winner Walks Across Red Carpet -> MC Hands Over Trophy!
+  useEffect(() => {
+    if (phase !== 'walk') return undefined;
+    const t = setTimeout(() => {
+      sound.playHandoffChime();
+      setPhase('handoff');
+    }, 1150);
+    return () => clearTimeout(t);
+  }, [phase, currentIndex]);
+
+  // Step 3: Optional auto-advance after acceptance speech
+  useEffect(() => {
+    if (phase !== 'handoff' || !autoAdvance) return undefined;
+    const t = setTimeout(() => {
+      if (currentIndex + 1 < awards.length) {
+        setCurrentIndex((i) => i + 1);
+        setPhase('suspense');
+      } else {
+        finishCeremony();
+      }
+    }, isDaesang ? 4500 : 3400);
+    return () => clearTimeout(t);
+  }, [phase, autoAdvance, currentIndex, awards.length, isDaesang]);
+
+  const startCeremony = () => {
+    setCurrentIndex(0);
+    setPhase('suspense');
+  };
+
+  const handleNext = () => {
+    if (currentIndex + 1 < awards.length) {
+      setCurrentIndex((i) => i + 1);
+      setPhase('suspense');
+    } else {
+      finishCeremony();
+    }
+  };
+
+  if (!awards.length) return null;
+
+  const daesangAward = awards.find((a) => a.scope === 'daesang');
+  const individualAwards = awards.filter((a) => a.scope === 'individual');
+  const teamAwards = awards.filter((a) => a.scope === 'team');
+
+  const winnerSquad =
+    currentAward?.scope === 'individual' && currentAward?.winnerIdol
+      ? [currentAward.winnerIdol]
+      : (currentAward?.winnerTeam?.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+
+  return (
+    <div className="space-y-6">
+      {/* ===================================================================
+          CENTER THEATRICAL PIXEL-ART MAMA-STYLE CEREMONY STAGE
+         =================================================================== */}
+      {phase !== 'summary' && (
+        <div
+          className={`relative overflow-hidden rounded-3xl border-2 p-5 text-center shadow-[0_24px_70px_rgba(0,0,0,0.88)] sm:p-6 ${
+            isDaesang && phase !== 'ready'
+              ? 'border-amber-300 bg-gradient-to-b from-[#1e1406] via-[#261226] to-[#0d0a12]'
+              : 'border-amber-400/55 bg-gradient-to-b from-[#12162b] via-[#1c132d] to-[#0b0e17]'
+          }`}
+        >
+          {/* READY INTRO SCREEN */}
+          {phase === 'ready' && (
+            <div className="relative z-10 py-8">
+              <div className="mx-auto flex justify-center">
+                <AwardTrophySvg type="daesang" size={84} />
+              </div>
+              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3.5 py-1 text-xs font-black tracking-[0.2em] text-amber-300">
+                <Trophy className="h-3.5 w-3.5" />
+                <span>KOR 2026 OFFICIAL AWARDS CEREMONY</span>
+              </div>
+              <h2 className="mt-3 font-display text-3xl tracking-wide text-white sm:text-4xl">
+                KOR 2026 공식 시상식 & 올해의 대상
+              </h2>
+              <p className="mx-auto mt-2 max-w-lg text-xs font-semibold text-slate-300 sm:text-sm">
+                개인상 4부문(비주얼·보컬·예능·가성비) → 팀상 2부문(퍼포먼스·밸런스) → 피날레{' '}
+                <strong className="text-amber-300">올해의 걸그룹 대상(DAESANG)</strong>까지, 실제
+                시상식 무대에서 사회자에게 트로피를 수여받는 장면을 감상하세요!
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={startCeremony}
+                  className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-pink-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-[0_0_32px_rgba(251,191,36,0.45)] transition hover:scale-[1.03]"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>🎬 공식 시상식 개막!</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={finishCeremony}
+                  className="rounded-2xl border border-slate-600 bg-slate-900/80 px-5 py-3.5 text-xs font-extrabold text-slate-300 hover:border-cyan-400 hover:text-white"
+                >
+                  ⏭️ 수상자 한눈에 바로 보기
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* LIVE CEREMONY PRESENTATION (SUSPENSE -> WALK -> MC TROPHY HANDOFF!) */}
+          {(phase === 'suspense' || phase === 'walk' || phase === 'handoff') && currentAward && (
+            <div className="relative z-10 space-y-4">
+              {/* Top Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="rounded-full border border-amber-400/50 bg-black/50 px-3 py-1 font-black text-amber-300">
+                  AWARD {currentIndex + 1} / {awards.length} ·{' '}
+                  {currentAward.scope === 'individual'
+                    ? '개인 부문'
+                    : currentAward.scope === 'daesang'
+                      ? '🏆 GRAND PRIZE 대상'
+                      : '팀 부문'}
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAutoAdvance((v) => !v)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                      autoAdvance
+                        ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                        : 'border-slate-600 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    자동 진행 {autoAdvance ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={finishCeremony}
+                    className="flex items-center gap-1 rounded-lg border border-slate-600 bg-black/50 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:border-amber-300 hover:text-amber-200"
+                  >
+                    <FastForward className="h-3 w-3" />
+                    <span>결과표로 스킵</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Award Trophy + Category Title */}
+              <div className="flex items-center justify-center gap-3">
+                <AwardTrophySvg type={currentAward.trophyType} size={isDaesang ? 64 : 52} />
+                <div className="text-left">
+                  <div className="text-[11px] font-black tracking-[0.18em] text-amber-300">
+                    {currentAward.subtitle}
+                  </div>
+                  <h3
+                    className={`font-display tracking-wide ${
+                      isDaesang
+                        ? 'bg-gradient-to-r from-amber-200 via-yellow-400 to-pink-300 bg-clip-text text-2xl text-transparent sm:text-4xl'
+                        : 'text-xl text-white sm:text-3xl'
+                    }`}
+                  >
+                    {currentAward.title}
+                  </h3>
+                </div>
+              </div>
+
+              {/* ACTUAL 16-BIT PIXEL-ART AWARDS HALL STAGE WITH MC & RED CARPET! */}
+              <div className="relative mx-auto h-[320px] w-full max-w-4xl overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black shadow-2xl sm:h-[350px]">
+                {/* Backdrop SVG: Curtains, Golden Pillars, LED Wall, Red Carpet, Mic Podium */}
+                <div className="absolute inset-0">
+                  <PixelAwardsHallBackdrop
+                    isDaesang={isDaesang}
+                    awardTitle={currentAward.title}
+                    showFlash={flashPulse}
+                  />
+                </div>
+
+                {/* Dramatic Golden Spotlights */}
+                <div className="pointer-events-none absolute -top-8 left-[22%] h-80 w-36 -rotate-12 bg-amber-300/20 blur-2xl" />
+                <div className="pointer-events-none absolute -top-8 right-[22%] h-80 w-36 rotate-12 bg-pink-400/15 blur-2xl" />
+
+                {/* Falling Golden Pixel Confetti on Handoff! */}
+                {phase === 'handoff' && (
+                  <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-around overflow-hidden">
+                    {['✨', '🟨', '🩷', '⭐', '🟨', '✨', '🩵', '⭐'].map((c, idx) => (
+                      <span
+                        key={idx}
+                        className="anim-confetti text-sm"
+                        style={{ animationDelay: `${idx * 170}ms` }}
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* PIXEL AWARDS MC AT PODIUM (Left Side of Red Carpet!) */}
+                <div className="absolute bottom-[34px] left-[22%] z-20 -translate-x-1/2 sm:left-[26%]">
+                  <PixelMcSprite
+                    pose={
+                      phase === 'suspense'
+                        ? 'announce'
+                        : phase === 'walk'
+                          ? 'handoff'
+                          : 'clap'
+                    }
+                    holdingTrophy={phase !== 'handoff'}
+                    size="md"
+                    speechBubble={
+                      phase === 'suspense'
+                        ? isDaesang
+                          ? '2026 올해의 대상은...?!'
+                          : '영예의 수상자는...!'
+                        : phase === 'walk'
+                          ? '축하합니다! 무대 위로!'
+                          : '트로피 수여 완료!! 👏'
+                    }
+                  />
+                </div>
+
+                {/* WINNER PIXEL IDOL(S) WALKING ACROSS RED CARPET -> ACCEPTING TROPHY FROM MC! */}
+                {(phase === 'walk' || phase === 'handoff') && (
+                  <div
+                    className="absolute bottom-[34px] z-20 flex items-end justify-center gap-1 transition-all duration-1000 ease-out sm:gap-2"
+                    style={{
+                      left: phase === 'walk' ? '78%' : winnerSquad.length > 1 ? '61%' : '52%',
+                      transform: 'translateX(-50%)'
+                    }}
+                  >
+                    {winnerSquad.map((idol, idx) => (
+                      <PixelIdolSprite
+                        key={idol.id}
+                        idol={idol}
+                        liveMaster={liveMaster}
+                        conceptId={
+                          brandingMap[currentAward.winnerTeam?.id]?.conceptId || 'highteen'
+                        }
+                        mode={phase === 'walk' ? 'walk' : 'trophy'}
+                        facing={phase === 'walk' ? 'left' : 'front'}
+                        size={winnerSquad.length >= 6 ? 'sm' : 'md'}
+                        speechBubble={
+                          phase === 'handoff' && idx === 0
+                            ? SPEECH_LINES[currentAward.id] || '감사합니다!! 🏆'
+                            : ''
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {/* Bottom Audience Flash Dots */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-around bg-gradient-to-t from-black/95 to-transparent px-4 pt-3 pb-1">
+                  {Array.from({ length: 14 }).map((_, i) => (
+                    <div key={i} className="flex flex-col items-center">
+                      {(phase === 'walk' || phase === 'handoff') &&
+                        (i + (flashPulse ? 1 : 0)) % 3 === 0 && (
+                          <div className="mb-1 h-2 w-2 rounded-full bg-white shadow-[0_0_10px_#ffffff]" />
+                        )}
+                      <div className="h-3 w-4 rounded-t-sm bg-slate-950 ring-1 ring-white/10" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Revealed Winner Nameplate & Next Button */}
+              {phase === 'suspense' ? (
+                <div className="py-1 text-sm font-black text-amber-200 animate-pulse">
+                  🥁 {isDaesang ? '대상 봉투 개봉 직전...' : '수상자 호명 직전...'}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-slate-950/90 px-5 py-3 shadow-xl">
+                  <div className="flex items-center gap-3">
+                    {currentAward.winnerTeam && (
+                      <AgencyLogo agency={currentAward.winnerTeam.agency} size={36} />
+                    )}
+                    <div className="text-left">
+                      <div className="text-lg font-black text-white sm:text-xl">
+                        {currentAward.scope === 'individual'
+                          ? `${currentAward.winnerIdol?.group} ${currentAward.winnerIdol?.name}`
+                          : brandingMap[currentAward.winnerTeam?.id]?.groupName ||
+                            currentAward.winnerTeam?.name}
+                      </div>
+                      <div className="text-xs font-bold text-amber-300">
+                        {currentAward.scope === 'individual'
+                          ? `${currentAward.winnerTeam?.name} 소속 · ${currentAward.metric}`
+                          : `${currentAward.winnerTeam?.name} · ${currentAward.metric}`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                  >
+                    <span>
+                      {currentIndex + 1 < awards.length
+                        ? currentIndex + 2 === awards.length
+                          ? '🏆 대망의 대상 발표!'
+                          : '다음 부문 발표'
+                        : '🎉 전체 수상자 명단 보기'}
+                    </span>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================================================================
+          POST-CEREMONY SIMPLIFIED AWARD SUMMARY (WITH TROPHY GRAPHICS!)
+         =================================================================== */}
+      {phase === 'summary' && (
+        <div className="space-y-5 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-6 shadow-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-amber-300" />
+              <h2 className="text-xl font-black text-white">
+                🏆 KOR 2026 공식 시상식 최종 수상자 명단
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={startCeremony}
+              className="flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/15 px-3.5 py-2 text-xs font-black text-amber-200 hover:bg-amber-500/25"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>시상식 연출 다시 보기</span>
+            </button>
+          </div>
+
+          {/* GRAND PRIZE DAESANG BANNER */}
+          {daesangAward && daesangAward.winnerTeam && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-pink-500/20 p-5 shadow-[0_0_32px_rgba(251,191,36,0.2)]">
+              <div className="flex items-center gap-4">
+                <AwardTrophySvg type="daesang" size={68} />
+                <div>
+                  <div className="text-[11px] font-black tracking-[0.16em] text-amber-300">
+                    GRAND PRIZE · 올해의 걸그룹 대상 (팀상)
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-2xl font-black text-white">
+                    <AgencyLogo agency={daesangAward.winnerTeam.agency} size={30} />
+                    <span>
+                      {brandingMap[daesangAward.winnerTeam.id]?.groupName ||
+                        daesangAward.winnerTeam.name}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-200">
+                    {daesangAward.winnerTeam.name} · {daesangAward.metric}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-1.5">
+                {(daesangAward.winnerTeam.roster || []).slice(0, 5).map((id) => {
+                  const m = IDOL_MAP[id];
+                  return m ? (
+                    <PixelIdolSprite
+                      key={id}
+                      idol={m}
+                      liveMaster={liveMaster}
+                      conceptId={brandingMap[daesangAward.winnerTeam.id]?.conceptId || 'highteen'}
+                      mode="idle"
+                      size="sm"
+                    />
+                  ) : null;
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 4 INDIVIDUAL AWARDS (Compact Graphic Cards) */}
+          <div>
+            <div className="mb-2.5 text-xs font-black tracking-wider text-cyan-300">
+              ⭐ 개인 부문 수상자 (4개 부문)
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {individualAwards.map((aw) => (
+                <div
+                  key={aw.id}
+                  className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br ${aw.accent} p-3.5 shadow`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <AwardTrophySvg type={aw.trophyType} size={42} />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-black text-white">{aw.title}</div>
+                      <div className="text-[10px] font-bold text-slate-300">개인상</div>
+                    </div>
+                  </div>
+
+                  {aw.winnerIdol && (
+                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-950/75 px-2.5 py-2">
+                      <PixelIdolSprite
+                        idol={aw.winnerIdol}
+                        liveMaster={liveMaster}
+                        conceptId={brandingMap[aw.winnerTeam?.id]?.conceptId || 'highteen'}
+                        mode="idle"
+                        size="sm"
+                        showName={false}
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-black text-white">
+                          {aw.winnerIdol.name}{' '}
+                          <span className="text-xs font-bold text-cyan-300">
+                            ({aw.winnerIdol.group})
+                          </span>
+                        </div>
+                        <div className="truncate text-[10px] font-bold text-slate-400">
+                          {aw.winnerTeam?.name}
+                        </div>
+                        <div className="truncate text-[10px] font-extrabold text-amber-200">
+                          {aw.metric}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 2 TEAM AWARDS (Compact Graphic Cards) */}
+          <div>
+            <div className="mb-2.5 text-xs font-black tracking-wider text-pink-300">
+              🔥 팀 부문 수상 구단 (2개 부문)
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {teamAwards.map((aw) => (
+                <div
+                  key={aw.id}
+                  className={`flex items-center justify-between gap-3 rounded-2xl border bg-gradient-to-br ${aw.accent} p-4 shadow`}
+                >
+                  <div className="flex items-center gap-3">
+                    <AwardTrophySvg type={aw.trophyType} size={48} />
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-white">{aw.title}</div>
+                      {aw.winnerTeam && (
+                        <>
+                          <div className="mt-1 flex items-center gap-1.5 text-base font-black text-amber-200">
+                            <AgencyLogo agency={aw.winnerTeam.agency} size={22} />
+                            <span>
+                              {brandingMap[aw.winnerTeam.id]?.groupName || aw.winnerTeam.name}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-bold text-slate-300">
+                            {aw.winnerTeam.name} · {aw.metric}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
