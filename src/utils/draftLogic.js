@@ -875,7 +875,14 @@ const BIG_ALBUM_AGENCIES = new Set([
  * - Category #1 earns near-max points (like real Inkigayo/Music Bank), while trailing teams
  *   drop sharply based on actual stat, synergy, agency, generation, group name, concept & vote gaps!
  */
-export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, votes = {}) {
+export function simulateSingleMusicShow(
+  showId,
+  teams = [],
+  brandingMap = {},
+  votes = {},
+  teamSongsMap = {},
+  stageBonusMap = {}
+) {
   const show = MUSIC_SHOWS.find((s) => s.id === showId) || MUSIC_SHOWS[2];
   const voteTallies = {};
   Object.values(votes || {}).forEach((tid) => {
@@ -936,6 +943,11 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
     const showSnsBoost = show.id === 'inkigayo' ? 1.7 : show.id === 'mcountdown' ? 1.1 : 0;
     const showBroadcastBoost = show.id === 'musicbank' ? 1.9 : 0;
 
+    // Song-to-Concept match bonus (+0.9 raw power when debut song concept matches team concept!)
+    const chosenSong = teamSongsMap?.[team.id] || null;
+    const songConceptMatched = Boolean(chosenSong && chosenSong.conceptId === conceptId);
+    const songFitBoost = songConceptMatched ? 0.95 : 0.25;
+
     // 1) 음원 (Digital)
     const digitalRaw =
       tStats.stats.vocal * 0.48 +
@@ -947,6 +959,7 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
       nameImpact * 1.25 +
       balanceScore * 0.7 +
       showDigitalBoost +
+      songFitBoost +
       affinityBonus;
 
     // 2) 음반 (Physical Album / 초동 화력)
@@ -1016,6 +1029,8 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
       brandBonus: brandEval.bonus,
       synergyBonus: syn.totalBonus,
       affinityPct: Math.round((affinity - 1) * 100),
+      song: chosenSong,
+      songConceptMatched,
       raw: {
         digital: digitalRaw,
         album: albumRaw,
@@ -1057,7 +1072,10 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
       scores[key] = Math.round(maxPts * finalRatio);
     });
 
-    const total = scores.digital + scores.album + scores.sns + scores.broadcast + scores.vote;
+    const baseTotal = scores.digital + scores.album + scores.sns + scores.broadcast + scores.vote;
+    const bonusPayload = stageBonusMap?.[item.team.id] || { events: [], totalBonus: 0 };
+    const stageBonus = bonusPayload.totalBonus || 0;
+    const total = baseTotal + stageBonus;
 
     return {
       team: item.team,
@@ -1067,7 +1085,12 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
       brandBonus: item.brandBonus,
       synergyBonus: item.synergyBonus,
       affinityPct: item.affinityPct,
+      song: item.song,
+      songConceptMatched: item.songConceptMatched,
       scores,
+      baseTotal,
+      stageBonus,
+      bonusEvents: bonusPayload.events || [],
       total,
       mvp: item.mvp
     };

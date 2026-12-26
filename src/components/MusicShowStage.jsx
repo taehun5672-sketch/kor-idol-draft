@@ -1,10 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FastForward, Play, Sparkles, Trophy, Volume2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FastForward, Music2, Play, SkipForward, Sparkles, Trophy, Volume2, Zap } from 'lucide-react';
 import { IDOL_MAP } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
-import { MUSIC_SHOWS, SCORE_CATEGORIES, simulateSingleMusicShow } from '../utils/draftLogic';
+import {
+  pickStageLine,
+  pickUniqueDebutSong,
+  rollStageBonusEvents
+} from '../data/debutSongs';
+import {
+  MUSIC_SHOWS,
+  SCORE_CATEGORIES,
+  computeTeamSynergies,
+  simulateSingleMusicShow
+} from '../utils/draftLogic';
 import { sound, selectGroupTrack } from '../utils/sound';
 import PixelIdolSprite from './PixelIdolSprite';
+import YoutubeInstPlayer from './YoutubeInstPlayer';
 
 // ============================================================================
 // AUTHENTIC BROADCAST SHOW LOGOS (KBS 뮤직뱅크 / MBC 음악중심 / SBS 인기가요 / Mnet 엠카)
@@ -345,18 +356,19 @@ function PixelLedBackdrop({ conceptId, beat }) {
 }
 
 /**
- * Compute smooth choreography formation positions (% left, vertical depth px)
- * phase 0: V-formation | phase 1: Cross-over / Diamond dance | phase 2: Ending Fairy!
+ * Compute smooth 5-phase K-POP choreography formation positions (% left, vertical depth px)
+ * 0: Opening V-formation | 1: Diagonal Wave | 2: Highlight Cross-over
+ * 3: Dance Break Center Solo Spotlight! | 4: Ending Fairy Close-up!
  */
-function getMemberFormation(idx, total, formationPhase, mvpIndex) {
+function getMemberFormation(idx, total, formationPhase, mvpIndex, danceAceIndex) {
   const n = Math.max(1, total);
   const spread = n <= 4 ? 17 : n <= 6 ? 14 : 10.5;
   const centerIdx = (n - 1) / 2;
 
-  if (formationPhase === 2) {
+  if (formationPhase === 4) {
     // ENDING FAIRY! MVP steps right to center-front, teammates form cheering arc behind
     if (idx === mvpIndex) {
-      return { leftPct: 50, offsetY: 16, zIndex: 30, isEndingFocus: true };
+      return { leftPct: 50, offsetY: 18, zIndex: 32, isEndingFocus: true, isSoloFocus: false };
     }
     const others = [];
     for (let i = 0; i < n; i += 1) if (i !== mvpIndex) others.push(i);
@@ -365,22 +377,60 @@ function getMemberFormation(idx, total, formationPhase, mvpIndex) {
     const xOffset = (pos - oCenter) * (spread + 2.5);
     return {
       leftPct: Math.max(11, Math.min(89, 50 + xOffset)),
-      offsetY: -14,
+      offsetY: -15,
       zIndex: 12,
-      isEndingFocus: false
+      isEndingFocus: false,
+      isSoloFocus: false
+    };
+  }
+
+  if (formationPhase === 3) {
+    // DANCE BREAK! Main dancer / ace steps into center spotlight while teammates flank left & right!
+    if (idx === danceAceIndex) {
+      return { leftPct: 50, offsetY: 14, zIndex: 30, isEndingFocus: false, isSoloFocus: true };
+    }
+    const others = [];
+    for (let i = 0; i < n; i += 1) if (i !== danceAceIndex) others.push(i);
+    const pos = others.indexOf(idx);
+    const half = Math.ceil(others.length / 2);
+    const isLeftWing = pos < half;
+    const wingPos = isLeftWing ? pos : pos - half;
+    const leftPct = isLeftWing
+      ? Math.max(11, 30 - wingPos * 10)
+      : Math.min(89, 70 + wingPos * 10);
+    return {
+      leftPct,
+      offsetY: -10 + wingPos * 4,
+      zIndex: 14 + wingPos,
+      isEndingFocus: false,
+      isSoloFocus: false
+    };
+  }
+
+  if (formationPhase === 2) {
+    // HIGHLIGHT CROSS-OVER FORMATION (members dynamically swap sides!)
+    const swapped = (idx + 1) % n;
+    const dist = Math.abs(swapped - centerIdx);
+    const xOffset = (swapped - centerIdx) * (spread + 1.8);
+    return {
+      leftPct: Math.max(10, Math.min(90, 50 + xOffset)),
+      offsetY: Math.round(dist * 8 - 6),
+      zIndex: 22 - Math.round(dist),
+      isEndingFocus: false,
+      isSoloFocus: false
     };
   }
 
   if (formationPhase === 1) {
-    // HIGHLIGHT CROSS-OVER FORMATION (members dynamically swap sides!)
-    const swapped = (idx + 1) % n;
-    const dist = Math.abs(swapped - centerIdx);
-    const xOffset = (swapped - centerIdx) * (spread + 1.5);
+    // DIAGONAL K-POP WAVE FORMATION (dramatic diagonal slant!)
+    const xOffset = (idx - centerIdx) * (spread + 1.2);
+    const diagOffsetY = Math.round((idx - centerIdx) * 6.5);
     return {
       leftPct: Math.max(10, Math.min(90, 50 + xOffset)),
-      offsetY: Math.round(dist * 7 - 6),
-      zIndex: 20 - Math.round(dist),
-      isEndingFocus: false
+      offsetY: diagOffsetY,
+      zIndex: 18 + idx,
+      isEndingFocus: false,
+      isSoloFocus: false
     };
   }
 
@@ -391,22 +441,34 @@ function getMemberFormation(idx, total, formationPhase, mvpIndex) {
     leftPct: Math.max(10, Math.min(90, 50 + xOffset)),
     offsetY: Math.round((centerIdx - dist) * 8),
     zIndex: 25 - Math.round(dist),
-    isEndingFocus: false
+    isEndingFocus: false,
+    isSoloFocus: false
   };
 }
 
+const STAGE_DURATION_MS = 11200; // Savor-worthy 11.2s per team at 1x (5.6s at 2x)!
+const PHASE_THRESHOLDS_MS = [0, 2200, 4600, 7200, 9400];
+const PHASE_LABELS = [
+  '🎵 오프닝 칼군무',
+  '💃 웨이브 대형',
+  '🔥 킬링파트 크로스',
+  '⚡ 댄스 브레이크!',
+  '💖 엔딩요정!'
+];
+
 /**
  * 4 Official Korean Music Shows (뮤직뱅크 / 쇼! 음악중심 / 인기가요 / 엠카운트다운)
- * - Real broadcast show SVG logos
- * - Full 16-bit Pixel-Art Concert Stage with formation choreography & Ending Fairy
- * - Escalating K-POP Stage BGM + Suspense Drumroll + 1st Place Fanfare
- * - 100% Deterministic 5-category Inkigayo-style Broadcast Scoreboard
+ * - Real broadcast show SVG logos & Real K-POP Official Inst (Girl Group + Boy Group)
+ * - Full 16-bit Pixel-Art Concert Stage with 5-phase choreography, 8-beat dance moves
+ * - Realistic idol stage lines + Random Stage Bonus Jackpot ("띠링! + 화면 반짝임 + 보너스 점수")
+ * - 1x / 2x Speed Toggle + Next Team Skip + Instant Scoreboard Skip
  */
 export default function MusicShowStage({
   teams = [],
   liveMaster,
   brandingMap = {},
   teamTracksMap = {},
+  teamSongsMap = {},
   votes = {},
   showResultsMap = {},
   onSaveShowResult
@@ -414,13 +476,34 @@ export default function MusicShowStage({
   const [activeShowId, setActiveShowId] = useState('inkigayo');
   const [stagePhase, setStagePhase] = useState('idle'); // 'idle' | 'performing' | 'counting' | 'result'
   const [performingIdx, setPerformingIdx] = useState(0);
-  const [formationPhase, setFormationPhase] = useState(0); // 0: V-form, 1: Cross-over, 2: Ending Fairy
+  const [formationPhase, setFormationPhase] = useState(0); // 0..4
   const [beatTick, setBeatTick] = useState(0);
   const [pendingResult, setPendingResult] = useState(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1); // 1 or 2
+  const [audioMode, setAudioMode] = useState('inst'); // 'inst' (YouTube real K-POP Inst) | 'synth' (16-bit Web Audio)
+  const [activeDialogue, setActiveDialogue] = useState(null); // { speakerId, text, highlight }
+  const [activeBonusPopup, setActiveBonusPopup] = useState(null); // { id, tier, badge, points, speakerName, quote }
+  const [flashKey, setFlashKey] = useState(0);
+  const [flashTier, setFlashTier] = useState('normal');
+  const [liveBonusSum, setLiveBonusSum] = useState(0);
+  const [stageProgressPct, setStageProgressPct] = useState(0);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 640
   );
+
   const timersRef = useRef([]);
+  const speedRef = useRef(1);
+  const elapsedRef = useRef(0);
+  const phaseRef = useRef(-1);
+  const triggeredBonusRef = useRef(new Set());
+  const pendingResultRef = useRef(null);
+  const performingIdxRef = useRef(0);
+  const activeShowIdRef = useRef('inkigayo');
+
+  speedRef.current = playbackSpeed;
+  pendingResultRef.current = pendingResult;
+  performingIdxRef.current = performingIdx;
+  activeShowIdRef.current = activeShowId;
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -441,20 +524,158 @@ export default function MusicShowStage({
     };
   }, []);
 
-  // Synchronized dance beat clock matching the performing group's exact song BPM!
-  const performingTrack =
+  const performingEntry =
     stagePhase === 'performing' && pendingResult?.entries?.[performingIdx]
-      ? pendingResult.entries[performingIdx].track
+      ? pendingResult.entries[performingIdx]
       : null;
 
+  const performingTrack = performingEntry?.track || null;
+  const performingSong = performingEntry?.song || null;
+
+  // Manage audio: real YouTube K-POP Inst by default, or instant Web Audio 16-bit synth fallback!
+  useEffect(() => {
+    if (stagePhase !== 'performing' || !performingEntry) {
+      sound.stopStageBgm();
+      return;
+    }
+    if (audioMode === 'synth' || !performingSong?.youtubeId) {
+      sound.startStageBgm(performingEntry.conceptId, performingTrack);
+    } else {
+      sound.stopStageBgm();
+    }
+  }, [stagePhase, performingIdx, audioMode, performingEntry, performingTrack, performingSong]);
+
+  const handleYoutubeFallback = useCallback(() => {
+    if (stagePhase === 'performing' && performingEntry) {
+      setAudioMode('synth');
+      sound.startStageBgm(performingEntry.conceptId, performingTrack);
+    }
+  }, [stagePhase, performingEntry, performingTrack]);
+
+  // Synchronized 8-step dance beat clock matching BPM & 1x/2x playback speed!
   useEffect(() => {
     if (stagePhase !== 'performing') return undefined;
-    const beatMs = performingTrack ? Math.round(performingTrack.tempoMs * 2) : 220;
+    const bpm = performingSong?.bpm || performingTrack?.bpm || 126;
+    const baseBeatMs = Math.max(165, Math.min(300, Math.round((60000 / bpm) * 0.52)));
+    const tickMs = Math.max(95, Math.round(baseBeatMs / playbackSpeed));
     const t = setInterval(() => {
-      setBeatTick((b) => (b + 1) % 16);
-    }, beatMs);
+      setBeatTick((b) => (b + 1) % 32);
+    }, tickMs);
     return () => clearInterval(t);
-  }, [stagePhase, performingTrack]);
+  }, [stagePhase, performingSong, performingTrack, playbackSpeed]);
+
+  const finishPerformingToCounting = useCallback(
+    (resultObj, showId) => {
+      clearTimers();
+      sound.stopStageBgm();
+      setActiveBonusPopup(null);
+      setActiveDialogue(null);
+      setStagePhase('counting');
+      const finalResult = {
+        ...resultObj,
+        entries: resultObj.rankedEntries || resultObj.entries
+      };
+      sound.playDrumroll(playbackSpeed === 2 ? 0.75 : 1.35);
+      const revealTimer = setTimeout(() => {
+        sound.playAwardFanfare();
+        setPendingResult(finalResult);
+        setStagePhase('result');
+        onSaveShowResult?.(showId, finalResult);
+      }, playbackSpeed === 2 ? 800 : 1450);
+      timersRef.current.push(revealTimer);
+    },
+    [onSaveShowResult, playbackSpeed]
+  );
+
+  // Smooth 100ms elapsed-time stage sequencer (supports live 1x <-> 2x speed switching & next-team skip!)
+  useEffect(() => {
+    if (stagePhase !== 'performing' || !performingEntry) return undefined;
+
+    elapsedRef.current = 0;
+    phaseRef.current = -1;
+    triggeredBonusRef.current = new Set();
+    setFormationPhase(0);
+    setStageProgressPct(0);
+    setLiveBonusSum(0);
+    setActiveBonusPopup(null);
+
+    const members = (performingEntry.team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+    const bonusEvents = performingEntry.bonusEvents || [];
+
+    const triggerPhase = (p) => {
+      phaseRef.current = p;
+      setFormationPhase(p);
+
+      // Check if a Random Stage Bonus triggers at this phase!
+      const matchedBonus = bonusEvents.find(
+        (ev) => ev.atPhase === p && !triggeredBonusRef.current.has(ev.id)
+      );
+
+      if (matchedBonus) {
+        triggeredBonusRef.current.add(matchedBonus.id);
+        sound.playBonusChime(matchedBonus.tier);
+        setFlashTier(matchedBonus.tier);
+        setFlashKey((k) => k + 1);
+        setLiveBonusSum((prev) => prev + matchedBonus.points);
+        setActiveBonusPopup(matchedBonus);
+        setActiveDialogue({
+          speakerId: matchedBonus.speakerId,
+          text: matchedBonus.quote,
+          highlight: true
+        });
+        return;
+      }
+
+      // Otherwise pop a realistic, varied K-POP idol stage line!
+      if (members.length) {
+        const speaker =
+          p === 4 && performingEntry.mvp
+            ? performingEntry.mvp
+            : members[(p * 2 + performingIdx) % members.length];
+        const phaseKey =
+          p === 0 ? 'opening' : p === 3 ? 'danceBreak' : p === 4 ? 'ending' : 'mid';
+        setActiveDialogue({
+          speakerId: speaker.id,
+          text: pickStageLine(phaseKey, performingEntry.conceptId, p + performingIdx),
+          highlight: false
+        });
+      }
+    };
+
+    // Kick off Phase 0 immediately
+    triggerPhase(0);
+
+    const interval = setInterval(() => {
+      elapsedRef.current += 100 * speedRef.current;
+      const ms = elapsedRef.current;
+      setStageProgressPct(Math.min(100, Math.round((ms / STAGE_DURATION_MS) * 100)));
+
+      // Determine current phase 0..4
+      let nextPhase = 0;
+      for (let i = PHASE_THRESHOLDS_MS.length - 1; i >= 0; i -= 1) {
+        if (ms >= PHASE_THRESHOLDS_MS[i]) {
+          nextPhase = i;
+          break;
+        }
+      }
+      if (nextPhase !== phaseRef.current) {
+        triggerPhase(nextPhase);
+      }
+
+      if (ms >= STAGE_DURATION_MS) {
+        clearInterval(interval);
+        const res = pendingResultRef.current;
+        const curIdx = performingIdxRef.current;
+        if (res && curIdx + 1 < res.entries.length) {
+          setPerformingIdx(curIdx + 1);
+        } else if (res) {
+          finishPerformingToCounting(res, activeShowIdRef.current);
+        }
+      }
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [stagePhase, performingIdx, performingEntry, finishPerformingToCounting]);
 
   const currentShow = useMemo(
     () => MUSIC_SHOWS.find((s) => s.id === activeShowId) || MUSIC_SHOWS[2],
@@ -481,8 +702,38 @@ export default function MusicShowStage({
     sound.stopStageBgm();
 
     setActiveShowId(showId);
-    const rawResult = simulateSingleMusicShow(showId, teams, brandingMap, votes);
-    // Assign every participating group its own distinct debut song matching its concept!
+
+    // Ensure every team has a unique real K-POP Inst song & roll exciting live stage bonuses!
+    const usedSongIds = new Set(Object.values(teamSongsMap || {}).map((s) => s?.id).filter(Boolean));
+    const resolvedSongsMap = {};
+    const stageBonusMap = {};
+
+    teams.forEach((t) => {
+      const br = brandingMap[t.id] || { groupName: t.name, conceptId: 'highteen' };
+      const cId = br.conceptId || 'highteen';
+      const chosenSong = teamSongsMap?.[t.id] || pickUniqueDebutSong(cId, usedSongIds);
+      resolvedSongsMap[t.id] = chosenSong;
+
+      const members = (t.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+      const syn = computeTeamSynergies(t.roster || []);
+      stageBonusMap[t.id] = rollStageBonusEvents({
+        members,
+        synergyBonus: syn.totalBonus,
+        songConceptMatched: chosenSong?.conceptId === cId,
+        conceptId: cId
+      });
+    });
+
+    const rawResult = simulateSingleMusicShow(
+      showId,
+      teams,
+      brandingMap,
+      votes,
+      resolvedSongsMap,
+      stageBonusMap
+    );
+
+    // Assign synth fallback tracks too
     const usedTrackIds = new Set();
     const enrichedEntries = rawResult.entries.map((entry) => {
       const presetTrack = teamTracksMap?.[entry.team.id];
@@ -494,65 +745,55 @@ export default function MusicShowStage({
       const track = selectGroupTrack(entry.conceptId, teamKey, usedTrackIds);
       return { ...entry, track };
     });
+
+    // Perform in randomized or reverse-rank suspense order so the 1st-place winner isn't spoiled by stage order!
+    const performOrderEntries = [...enrichedEntries].reverse();
     const result = {
       ...rawResult,
       entries: enrichedEntries,
+      performEntries: performOrderEntries,
       winner: enrichedEntries[0] || null
     };
-    setPendingResult(result);
+    setPendingResult({
+      ...result,
+      entries: performOrderEntries,
+      rankedEntries: enrichedEntries
+    });
     setPerformingIdx(0);
     setFormationPhase(0);
     setBeatTick(0);
     setStagePhase('performing');
+  };
 
-    const entries = result.entries;
-    const stageDurationMs = 4500; // 3 distinct choreography phases per team!
-
-    const playTeamStage = (idx) => {
-      if (idx >= entries.length) {
-        sound.stopStageBgm();
-        setStagePhase('counting');
-        sound.playDrumroll(1.35);
-        const revealTimer = setTimeout(() => {
-          sound.playAwardFanfare();
-          setStagePhase('result');
-          onSaveShowResult?.(showId, result);
-        }, 1450);
-        timersRef.current.push(revealTimer);
-        return;
-      }
-
-      setPerformingIdx(idx);
-      setFormationPhase(0);
-      sound.startStageBgm(entries[idx].conceptId, entries[idx].track);
-
-      // Formation shifts smoothly during the live stage!
-      timersRef.current.push(setTimeout(() => setFormationPhase(1), 1500));
-      timersRef.current.push(setTimeout(() => setFormationPhase(2), 3050));
-
-      const nextTimer = setTimeout(() => {
-        playTeamStage(idx + 1);
-      }, stageDurationMs);
-      timersRef.current.push(nextTimer);
-    };
-
-    playTeamStage(0);
+  const handleNextTeamStage = () => {
+    if (!pendingResult) return;
+    if (performingIdx + 1 < pendingResult.entries.length) {
+      setPerformingIdx((i) => i + 1);
+    } else {
+      const finalResult = {
+        ...pendingResult,
+        entries: pendingResult.rankedEntries || pendingResult.entries
+      };
+      finishPerformingToCounting(finalResult, activeShowId);
+    }
   };
 
   const handleSkipToResult = () => {
     clearTimers();
     sound.stopStageBgm();
     if (pendingResult) {
+      const finalResult = {
+        ...pendingResult,
+        entries: pendingResult.rankedEntries || pendingResult.entries
+      };
       sound.playAwardFanfare();
+      setActiveBonusPopup(null);
+      setActiveDialogue(null);
+      setPendingResult(finalResult);
       setStagePhase('result');
-      onSaveShowResult?.(activeShowId, pendingResult);
+      onSaveShowResult?.(activeShowId, finalResult);
     }
   };
-
-  const performingEntry =
-    stagePhase === 'performing' && pendingResult?.entries?.[performingIdx]
-      ? pendingResult.entries[performingIdx]
-      : null;
 
   const conceptTheme =
     CONCEPT_STAGE_THEMES[performingEntry?.conceptId] || CONCEPT_STAGE_THEMES.highteen;
@@ -567,6 +808,20 @@ export default function MusicShowStage({
     const idx = stageMembers.findIndex((m) => m.id === performingEntry.mvp.id);
     return idx >= 0 ? idx : Math.floor(stageMembers.length / 2);
   }, [performingEntry, stageMembers]);
+
+  const danceAceIndex = useMemo(() => {
+    if (!stageMembers.length) return 0;
+    let bestIdx = 0;
+    let bestScore = -1;
+    stageMembers.forEach((m, i) => {
+      const sc = (m.stats?.dance || 0) * 0.6 + (m.stats?.perf || 0) * 0.4;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }, [stageMembers]);
 
   return (
     <div className="space-y-3.5 sm:space-y-6">
@@ -633,14 +888,24 @@ export default function MusicShowStage({
         </div>
       </div>
 
+      {/* Real K-POP Official Inst YouTube Audio Engine (auto-fallback to Web Audio synth!) */}
+      <YoutubeInstPlayer
+        youtubeId={performingSong?.youtubeId || ''}
+        startSec={performingSong?.startSec || 42}
+        playing={stagePhase === 'performing' && audioMode === 'inst' && Boolean(performingSong?.youtubeId)}
+        playbackRate={playbackSpeed}
+        muted={sound.muted}
+        onFallbackNeeded={handleYoutubeFallback}
+      />
+
       {/* ===================================================================
-          REAL 16-BIT PIXEL-ART CONCERT STAGE (Compact mobile viewport!)
+          REAL 16-BIT PIXEL-ART CONCERT STAGE (5-Phase Choreo + Bonus Pop!)
          =================================================================== */}
       {stagePhase === 'performing' && performingEntry && (
         <div className="relative overflow-hidden rounded-2xl border-2 border-white/25 bg-[#090c18] shadow-[0_24px_70px_rgba(0,0,0,0.9)] sm:rounded-3xl">
-          {/* Broadcast Top HUD Bar */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 bg-black/75 px-3 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+          {/* Broadcast Top HUD Bar with 1x/2x Speed, Inst Toggle, Next Team & Skip! */}
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 bg-black/80 px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white shadow sm:px-2.5 sm:py-1 sm:text-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping sm:h-2 sm:w-2" />
                 ON AIR
@@ -648,27 +913,77 @@ export default function MusicShowStage({
               <MusicShowLogo showId={currentShow.id} size={isMobile ? 'xs' : 'sm'} />
               <span className="whitespace-nowrap rounded-lg border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-black text-amber-200 sm:px-2.5 sm:py-1 sm:text-xs">
                 {performingIdx + 1}/{pendingResult.entries.length} ·{' '}
-                {formationPhase === 0
-                  ? '🎵 칼군무'
-                  : formationPhase === 1
-                    ? '🔥 대형전환'
-                    : '💖 엔딩요정!'}
+                {PHASE_LABELS[formationPhase] || PHASE_LABELS[0]}
               </span>
+              {liveBonusSum > 0 && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-300/80 bg-amber-500/25 px-2 py-0.5 text-[10px] font-black text-amber-200 shadow sm:text-xs">
+                  <Zap className="h-3 w-3 text-amber-300" />
+                  보너스 +{liveBonusSum.toLocaleString()}점
+                </span>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleSkipToResult}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-white/25 bg-slate-900/90 px-2.5 py-1 text-[11px] font-black text-slate-200 hover:border-amber-300 hover:text-amber-200 sm:px-3 sm:py-1.5 sm:text-xs"
-            >
-              <FastForward className="h-3.5 w-3.5" />
-              <span className="sm:hidden">스킵 · 집계표</span>
-              <span className="hidden sm:inline">무대 스킵 · 바로 집계표 보기</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+              {/* Real Inst vs 8-bit Synth Toggle */}
+              <button
+                type="button"
+                onClick={() => setAudioMode((m) => (m === 'inst' ? 'synth' : 'inst'))}
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[10px] font-black transition sm:px-2.5 sm:text-xs ${
+                  audioMode === 'inst'
+                    ? 'border-pink-400/70 bg-pink-500/20 text-pink-100'
+                    : 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
+                }`}
+                title="실제 K-POP Inst / 도트 신스 전환"
+              >
+                <Music2 className="h-3 w-3" />
+                <span>{audioMode === 'inst' ? '실제 Inst' : '8-bit'}</span>
+              </button>
+
+              {/* 1x / 2x Speed Toggle */}
+              <button
+                type="button"
+                onClick={() => setPlaybackSpeed((s) => (s === 1 ? 2 : 1))}
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[10px] font-black transition sm:px-2.5 sm:text-xs ${
+                  playbackSpeed === 2
+                    ? 'border-amber-300 bg-amber-400 text-slate-950 shadow'
+                    : 'border-slate-600 bg-slate-900 text-slate-200 hover:border-amber-300'
+                }`}
+              >
+                <span>{playbackSpeed === 2 ? '⚡ 2x 배속' : '1x 보통'}</span>
+              </button>
+
+              {/* Skip Current Team to Next Team */}
+              <button
+                type="button"
+                onClick={handleNextTeamStage}
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900/90 px-2 py-1 text-[10px] font-black text-slate-200 hover:border-cyan-300 hover:text-cyan-200 sm:px-2.5 sm:text-xs"
+              >
+                <SkipForward className="h-3 w-3" />
+                <span>다음 팀</span>
+              </button>
+
+              {/* Skip Straight to Scoreboard */}
+              <button
+                type="button"
+                onClick={handleSkipToResult}
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/25 bg-slate-900/90 px-2 py-1 text-[10px] font-black text-slate-200 hover:border-amber-300 hover:text-amber-200 sm:px-2.5 sm:text-xs"
+              >
+                <FastForward className="h-3 w-3" />
+                <span>집계표</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Slim Stage Progress Bar */}
+          <div className="h-1 w-full bg-slate-900">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 via-pink-400 to-amber-300 transition-all duration-100"
+              style={{ width: `${stageProgressPct}%` }}
+            />
           </div>
 
           {/* ACTUAL PIXEL-ART MUSIC SHOW STAGE VIEWPORT */}
-          <div className="relative h-[265px] w-full overflow-hidden sm:h-[400px]">
+          <div className="relative h-[285px] w-full overflow-hidden sm:h-[420px]">
             {/* 1) Pixel LED Backdrop Wall & Overhead Lighting Truss */}
             <div className="absolute inset-x-0 top-0 h-[62%]">
               <PixelLedBackdrop conceptId={performingEntry.conceptId} beat={beatTick} />
@@ -676,30 +991,109 @@ export default function MusicShowStage({
 
             {/* 2) Sweeping Angled Concert Spotlight Beams */}
             <div
-              className="pointer-events-none absolute -top-6 left-[18%] h-[340px] w-36 origin-top transition-transform duration-500 blur-xl"
+              className="pointer-events-none absolute -top-6 left-[18%] h-[360px] w-36 origin-top transition-transform duration-500 blur-xl"
               style={{
                 background: `linear-gradient(to bottom, ${conceptTheme.spotLeft}, transparent)`,
                 transform: `rotate(${beatTick % 4 < 2 ? -14 : 10}deg)`
               }}
             />
             <div
-              className="pointer-events-none absolute -top-6 right-[18%] h-[340px] w-36 origin-top transition-transform duration-500 blur-xl"
+              className="pointer-events-none absolute -top-6 right-[18%] h-[360px] w-36 origin-top transition-transform duration-500 blur-xl"
               style={{
                 background: `linear-gradient(to bottom, ${conceptTheme.spotRight}, transparent)`,
                 transform: `rotate(${beatTick % 4 < 2 ? 14 : -10}deg)`
               }}
             />
 
-            {/* 3) Group Headline Banner + Unique Debut Song Title Mounted on LED Wall */}
-            <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex flex-col items-center px-3 text-center">
-              <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/30 bg-black/70 px-3 py-1 text-[11px] font-black text-amber-200 shadow-lg backdrop-blur-sm">
+            {/* Dance Break / Ending Fairy Center Spotlight Column */}
+            {(formationPhase === 3 || formationPhase === 4) && (
+              <div
+                className="pointer-events-none absolute -top-4 left-1/2 z-10 h-full w-36 -translate-x-1/2 blur-lg"
+                style={{
+                  background:
+                    formationPhase === 4
+                      ? 'linear-gradient(to bottom, rgba(251,191,36,0.42), rgba(244,114,182,0.18), transparent)'
+                      : 'linear-gradient(to bottom, rgba(56,189,248,0.42), rgba(168,85,247,0.18), transparent)'
+                }}
+              />
+            )}
+
+            {/* SCREEN SPARKLE FLASH OVERLAY ON RANDOM BONUS HIT! ("화면 좀 빤짝여주고!") */}
+            {flashKey > 0 && (
+              <div
+                key={flashKey}
+                className="anim-stage-flash pointer-events-none absolute inset-0 z-40"
+                style={{
+                  background:
+                    flashTier === 'jackpot'
+                      ? 'radial-gradient(circle at 50% 45%, rgba(254,240,138,0.85), rgba(244,114,182,0.45) 45%, rgba(56,189,248,0.28) 78%, transparent)'
+                      : flashTier === 'super'
+                        ? 'radial-gradient(circle at 50% 45%, rgba(253,224,71,0.72), rgba(251,146,60,0.34) 55%, transparent)'
+                        : 'radial-gradient(circle at 50% 45%, rgba(254,249,195,0.62), rgba(251,191,36,0.22) 55%, transparent)'
+                }}
+              >
+                {['14%', '28%', '72%', '84%', '46%', '60%'].map((lx, i) => (
+                  <span
+                    key={lx}
+                    className="anim-sparkle-burst absolute text-lg sm:text-2xl"
+                    style={{
+                      left: lx,
+                      top: `${18 + (i % 3) * 18}%`,
+                      animationDelay: `${i * 70}ms`
+                    }}
+                  >
+                    {flashTier === 'jackpot' ? '🌟' : i % 2 === 0 ? '✨' : '💎'}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* SIDE FLOATING BONUS SCORE POPUP! ("옆에 글자로 뽀나스 몇점 딱 떠주고!") */}
+            {activeBonusPopup && (
+              <div
+                key={activeBonusPopup.id}
+                className="anim-bonus-pop pointer-events-none absolute right-2 top-14 z-40 max-w-[165px] rounded-2xl border-2 px-2.5 py-2 text-right shadow-[0_0_32px_rgba(250,204,21,0.75)] sm:right-5 sm:top-20 sm:max-w-[230px] sm:px-4 sm:py-3"
+                style={{
+                  borderColor:
+                    activeBonusPopup.tier === 'jackpot'
+                      ? '#fef08a'
+                      : activeBonusPopup.tier === 'super'
+                        ? '#fb923c'
+                        : '#fde047',
+                  background:
+                    activeBonusPopup.tier === 'jackpot'
+                      ? 'linear-gradient(135deg, rgba(236,72,153,0.94), rgba(168,85,247,0.94), rgba(245,158,11,0.94))'
+                      : activeBonusPopup.tier === 'super'
+                        ? 'linear-gradient(135deg, rgba(244,63,94,0.94), rgba(245,158,11,0.94))'
+                        : 'linear-gradient(135deg, rgba(15,23,42,0.94), rgba(180,83,9,0.92))'
+                }}
+              >
+                <div className="text-[10px] font-black tracking-wider text-yellow-200 sm:text-xs">
+                  {activeBonusPopup.badge}
+                </div>
+                <div className="font-mono text-xl font-black leading-tight text-white drop-shadow sm:text-3xl">
+                  +{activeBonusPopup.points}점!
+                </div>
+                <div className="mt-0.5 truncate text-[9.5px] font-extrabold text-amber-100 sm:text-[11px]">
+                  {activeBonusPopup.speakerName} 무대 대박!!
+                </div>
+              </div>
+            )}
+
+            {/* 3) Group Headline Banner + Selected Debut Song Title & K-POP Inst Tag */}
+            <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center px-3 text-center sm:top-4">
+              <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/30 bg-black/75 px-2.5 py-1 text-[10px] font-black text-amber-200 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3 sm:text-[11px]">
                 <AgencyLogo agency={performingEntry.team.agency} size={18} />
                 <span>{performingEntry.conceptLabel}</span>
-                {performingEntry.track && (
+                {performingSong ? (
+                  <span className="rounded-full bg-pink-500/35 px-2 py-0.5 text-[9.5px] text-pink-100 sm:text-[10px]">
+                    ♪ {performingSong.title} · {performingSong.instSource}
+                  </span>
+                ) : performingEntry.track ? (
                   <span className="rounded-full bg-pink-500/30 px-2 py-0.5 text-[10px] text-pink-100">
                     ♪ {performingEntry.track.title} ({performingEntry.track.bpm} BPM)
                   </span>
-                )}
+                ) : null}
               </div>
               <div className="mt-1 font-display text-2xl tracking-wider text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)] sm:text-3xl">
                 {performingEntry.displayName}
@@ -743,11 +1137,20 @@ export default function MusicShowStage({
               </svg>
             </div>
 
-            {/* 5) DANCING CHIBI PIXEL IDOLS IN REAL FORMATION BLOCKING! */}
-            <div className="absolute inset-x-0 bottom-[28px] z-20 h-[130px] sm:bottom-[42px] sm:h-[165px]">
+            {/* 5) DANCING CHIBI PIXEL IDOLS IN 5-PHASE CHOREOGRAPHY + 8-BEAT DANCE! */}
+            <div className="absolute inset-x-0 bottom-[28px] z-20 h-[145px] sm:bottom-[42px] sm:h-[180px]">
               {stageMembers.map((idol, idx) => {
-                const form = getMemberFormation(idx, stageMembers.length, formationPhase, mvpIndex);
+                const form = getMemberFormation(
+                  idx,
+                  stageMembers.length,
+                  formationPhase,
+                  mvpIndex,
+                  danceAceIndex
+                );
                 const isEndingFocus = form.isEndingFocus;
+                const isSoloFocus = form.isSoloFocus;
+                const isSpeaking = activeDialogue?.speakerId === idol.id;
+                const isBonusSpeaker = isSpeaking && activeDialogue?.highlight;
                 const spriteSize = isMobile
                   ? 'xs'
                   : stageMembers.length >= 7
@@ -759,8 +1162,10 @@ export default function MusicShowStage({
                     className="absolute bottom-0 -translate-x-1/2 transition-all duration-700 ease-in-out"
                     style={{
                       left: `${form.leftPct}%`,
-                      transform: `translate(-50%, ${isMobile ? Math.round(form.offsetY * 0.6) : form.offsetY}px) scale(${isEndingFocus ? 1.15 : 1})`,
-                      zIndex: form.zIndex
+                      transform: `translate(-50%, ${isMobile ? Math.round(form.offsetY * 0.6) : form.offsetY}px) scale(${
+                        isEndingFocus ? 1.18 : isSoloFocus || isBonusSpeaker ? 1.12 : 1
+                      })`,
+                      zIndex: isSpeaking ? 35 : form.zIndex
                     }}
                   >
                     <PixelIdolSprite
@@ -768,9 +1173,11 @@ export default function MusicShowStage({
                       liveMaster={liveMaster}
                       conceptId={performingEntry.conceptId}
                       mode={isEndingFocus ? 'ending' : 'dance'}
-                      frame={(beatTick + (idx % 2 === 0 ? 0 : 2)) % 4}
+                      frame={(beatTick + (idx % 2 === 0 ? 0 : 2)) % 8}
                       size={spriteSize}
-                      speechBubble={isEndingFocus ? conceptTheme.endingLine : ''}
+                      speechBubble={isSpeaking ? activeDialogue.text : ''}
+                      speechHighlight={Boolean(isBonusSpeaker)}
+                      bonusActive={Boolean(isBonusSpeaker)}
                     />
                   </div>
                 );
@@ -915,9 +1322,9 @@ export default function MusicShowStage({
                       <div className="truncate text-[9px] font-bold text-cyan-200 sm:text-[10px]">
                         {entry.conceptLabel}
                       </div>
-                      {entry.track && (
+                      {(entry.song || entry.track) && (
                         <div className="mt-0.5 truncate text-[8.5px] font-bold text-pink-200/90 sm:text-[9.5px]">
-                          ♪ {entry.track.title}
+                          ♪ {entry.song?.title || entry.track?.title}
                         </div>
                       )}
                     </div>
@@ -960,6 +1367,32 @@ export default function MusicShowStage({
                         );
                       })}
                     </React.Fragment>
+                  );
+                })}
+
+                {/* LIVE STAGE RANDOM BONUS ROW ("무대 뽕맛 보너스!") */}
+                <div className="sticky left-0 z-10 flex items-center justify-between gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-2 py-1.5 text-[10px] font-black text-slate-950 shadow sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs">
+                  <span className="truncate">⚡ 무대 보너스</span>
+                  <span className="shrink-0 rounded bg-black/20 px-1 py-0.5 text-[9px] text-slate-950">
+                    운빨
+                  </span>
+                </div>
+                {displayedResult.entries.map((entry) => {
+                  const bonusVal = entry.stageBonus || 0;
+                  const isBigBonus = bonusVal >= 500;
+                  return (
+                    <div
+                      key={`bonus_${entry.team.id}`}
+                      className={`flex items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 font-mono text-xs font-black sm:rounded-xl sm:px-3 sm:py-2 sm:text-base ${
+                        isBigBonus
+                          ? 'border-amber-300 bg-gradient-to-r from-amber-400/30 to-pink-500/30 text-amber-200 ring-1 ring-amber-300/60'
+                          : bonusVal > 0
+                            ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                            : 'border-slate-700/80 bg-slate-900/70 text-slate-500'
+                      }`}
+                    >
+                      {bonusVal > 0 ? `+${bonusVal.toLocaleString()}` : '-'}
+                    </div>
                   );
                 })}
 

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen } from 'lucide-react';
+import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen, Tv, Trophy } from 'lucide-react';
 import {
   createOnlineRoom,
   ensureAnonymousAuth,
@@ -9,6 +9,7 @@ import {
   subscribeOnlineRoom,
   updateOnlineRoom
 } from './firebase/config';
+import { IDOLS } from './data/idols';
 import { AGENCIES } from './data/agencyLogos';
 import { buildDraftSchedule, shuffleArray } from './utils/draftLogic';
 import LobbyFlow from './pages/LobbyFlow';
@@ -388,6 +389,89 @@ export default function App() {
     setOnlineError('');
   };
 
+  // Admin-only 1-click instant jump to 4대 음방배틀 or 공식 시상식 (never available in ?play=1!)
+  const handleAdminQuickJump = (targetTab = 'battle') => {
+    if (isPlayOnly) return;
+
+    // If already in a finished local result session, just unlock & switch straight to the requested tab!
+    if (!onlineRoom && localGame?.phase === 'result' && localGame.teams?.length >= 2) {
+      setLocalGame((prev) => ({
+        ...prev,
+        debutConfirmed: true,
+        initialTab: targetTab,
+        jumpNonce: Date.now()
+      }));
+      return;
+    }
+
+    // Otherwise auto-generate 4 diverse 5-member K-POP test clubs from the 206-idol pool!
+    const pool = shuffleArray([...IDOLS]);
+    const clubConfigs = [
+      { id: 'admin_t1', name: 'KOR 올스타즈', agency: 'SM', isAi: false, concept: 'girlcrush' },
+      { id: 'admin_t2', name: '성내동 드림즈', agency: 'JYP', isAi: true, concept: 'highteen' },
+      { id: 'admin_t3', name: '합정 블랙스', agency: 'YG', isAi: true, concept: 'vocaldiva' },
+      { id: 'admin_t4', name: '스타쉽 하이틴', agency: '스타쉽', isAi: true, concept: 'kitschpop' }
+    ];
+    const rounds = 5;
+    const teams = clubConfigs.map((c) => ({
+      id: c.id,
+      name: c.name,
+      agency: c.agency,
+      isAi: c.isAi,
+      ownerUid: c.isAi ? c.id : uid || 'admin',
+      groupConceptId: c.concept,
+      roster: [],
+      budget: 1000
+    }));
+
+    const picks = [];
+    let cursor = 0;
+    for (let r = 0; r < rounds; r += 1) {
+      const order = r % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+      order.forEach((tIdx) => {
+        const idol = pool[cursor];
+        cursor += 1;
+        if (!idol) return;
+        teams[tIdx].roster.push(idol.id);
+        picks.push({
+          pickNumber: picks.length + 1,
+          round: r + 1,
+          teamId: teams[tIdx].id,
+          idolId: idol.id,
+          price: Math.max(40, Math.round((idol.ovr - 72) * 14))
+        });
+      });
+    }
+
+    setOnlineRoomCode(null);
+    setOnlineRoom(null);
+    setLocalGame({
+      phase: 'result',
+      stage: 'finished',
+      debutConfirmed: true,
+      initialTab: targetTab,
+      jumpNonce: Date.now(),
+      settings: {
+        playType: 'local',
+        draftMode: 'snake',
+        rounds,
+        gens: [2, 3, 4, 5],
+        pickSeconds: 20,
+        maxSameGroup: 2,
+        rouletteEnabled: false
+      },
+      teams,
+      draftOrder: teams.map((t) => t.id),
+      roundOrders: [],
+      picks,
+      chat: [],
+      auction: null,
+      votes: {},
+      tradeHistory: [],
+      pendingTrades: []
+    });
+  };
+
   // Active Game Session (online takes precedence if connected)
   const activeSession = onlineRoom || localGame;
   const isOnline = Boolean(onlineRoom);
@@ -419,7 +503,7 @@ export default function App() {
           </button>
 
           {/* Right Header Controls — All whitespace-nowrap */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto sm:shrink-0 sm:gap-2">
             {/* Live Sync Pill */}
             <div className="hidden items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#121727] px-2.5 py-1 text-[11px] font-bold text-slate-300 md:flex">
               <span
@@ -464,12 +548,34 @@ export default function App() {
               <>
                 <button
                   type="button"
+                  onClick={() => handleAdminQuickJump('battle')}
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-fuchsia-400/60 bg-fuchsia-500/20 px-2 py-1.5 text-[11px] font-black text-fuchsia-200 transition hover:bg-fuchsia-500/30 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                  title="관리자 테스트: 4대 음방 배틀 바로가기"
+                >
+                  <Tv className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+                  <span className="hidden lg:inline">음방 바로보기</span>
+                  <span className="lg:hidden">음방</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAdminQuickJump('awards')}
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2 py-1.5 text-[11px] font-black text-amber-200 transition hover:bg-amber-500/30 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                  title="관리자 테스트: 공식 시상식 바로가기"
+                >
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span className="hidden lg:inline">시상식 바로보기</span>
+                  <span className="lg:hidden">시상식</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setPlayerPreview(true)}
                   className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#151d33] px-2 py-1.5 text-[11px] font-extrabold text-slate-200 transition hover:border-cyan-400 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
                   title="플레이어용 미리보기"
                 >
                   <Eye className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                  <span className="hidden md:inline">플레이어용 미리보기</span>
+                  <span className="hidden xl:inline">플레이어용 미리보기</span>
                 </button>
 
                 <button

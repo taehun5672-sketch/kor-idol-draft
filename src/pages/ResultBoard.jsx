@@ -16,16 +16,27 @@ import {
   Lock,
   Rocket,
   Volume2,
-  Square
+  Square,
+  Music2,
+  Shuffle,
+  Play
 } from 'lucide-react';
 import { IDOL_MAP, STAT_META } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
+import {
+  DEBUT_SONGS,
+  DEBUT_SONG_MAP,
+  getFreshDebutSongOptions,
+  pickUniqueDebutSong,
+  rememberUsedSongIds
+} from '../data/debutSongs';
 import PhotoCard from '../components/PhotoCard';
 import RadarChart from '../components/RadarChart';
 import DraftBoardModal from '../components/DraftBoardModal';
 import MusicShowStage from '../components/MusicShowStage';
 import AwardsCeremony from '../components/AwardsCeremony';
 import PixelIdolSprite from '../components/PixelIdolSprite';
+import YoutubeInstPlayer from '../components/YoutubeInstPlayer';
 import {
   CONCEPT_PRESETS,
   assignTeamPositions,
@@ -116,9 +127,19 @@ export default function ResultBoard({
 
   // Flow gate: must confirm Team Debut first before entering Music Show Battle & Official Awards!
   const [debutConfirmed, setDebutConfirmed] = useState(Boolean(gameState.debutConfirmed));
-  const [activeTab, setActiveTab] = useState('debut'); // 'debut' | 'battle' | 'awards' | 'radar' | 'trade'
+  const [activeTab, setActiveTab] = useState(
+    gameState.debutConfirmed && gameState.initialTab ? gameState.initialTab : 'debut'
+  ); // 'debut' | 'battle' | 'awards' | 'radar' | 'trade'
   const [debutStep, setDebutStep] = useState('branding'); // 'branding' | 'poster' (clean 2-step mobile flow!)
   const [selectedTeamId, setSelectedTeamId] = useState(myOwnedTeam?.id || teams[0]?.id || '');
+
+  // Support Admin 1-click quick jump between Music Show Battle & Official Awards
+  useEffect(() => {
+    if (gameState.jumpNonce && gameState.initialTab) {
+      setDebutConfirmed(true);
+      setActiveTab(gameState.initialTab);
+    }
+  }, [gameState.jumpNonce, gameState.initialTab]);
 
   // Per-club Poster Theme & Dream Group Branding (only editable on user's OWN team!)
   const [posterThemeMap, setPosterThemeMap] = useState(() => {
@@ -158,9 +179,34 @@ export default function ResultBoard({
   // 4 Music Shows results tracker: { musicbank, musiccore, inkigayo, mcountdown }
   const [showResultsMap, setShowResultsMap] = useState({});
   const [awardsCompleted, setAwardsCompleted] = useState(false);
-  const [previewPlayingId, setPreviewPlayingId] = useState(null);
+  const [previewSongId, setPreviewSongId] = useState(null);
+  const [previewUseSynth, setPreviewUseSynth] = useState(false);
 
-  // Assign every team its own distinct concept-matched debut title track (no two teams share a song!)
+  // Assign every team a unique real K-POP Official Inst debut song (no overlap!)
+  const [teamSongsMap, setTeamSongsMap] = useState(() => {
+    const usedSongIds = new Set();
+    const map = {};
+    teams.forEach((t) => {
+      const br = brandingMap[t.id] || { conceptId: 'highteen' };
+      map[t.id] = pickUniqueDebutSong(br.conceptId || 'highteen', usedSongIds);
+    });
+    return map;
+  });
+
+  // Curated fresh non-repeating 6-song shelf for the user to pick their debut song!
+  const [recommendedSongs, setRecommendedSongs] = useState(() => {
+    const myConcept = brandingMap[myOwnedTeam?.id]?.conceptId || 'highteen';
+    return getFreshDebutSongOptions(myConcept, 6);
+  });
+
+  const handleShuffleRecommendedSongs = (conceptOverride = null) => {
+    const cId = conceptOverride || brandingMap[selectedTeamId]?.conceptId || 'highteen';
+    const currentShown = new Set(recommendedSongs.map((s) => s.id));
+    const fresh = getFreshDebutSongOptions(cId, 6, currentShown);
+    setRecommendedSongs(fresh.length >= 4 ? fresh : getFreshDebutSongOptions(cId, 6));
+  };
+
+  // Assign every team its own distinct fallback synth track too
   const teamTracksMap = useMemo(() => {
     const usedIds = new Set();
     const map = {};
@@ -172,20 +218,14 @@ export default function ResultBoard({
     return map;
   }, [teams, brandingMap]);
 
-  // If user switches concept/group while previewing, immediately switch to the new track!
+  // Stop debut preview immediately when leaving Debut tab!
   useEffect(() => {
-    if (!previewPlayingId) return;
-    if (activeTab !== 'debut') {
+    if (activeTab !== 'debut' && previewSongId) {
       sound.stopStageBgm();
-      setPreviewPlayingId(null);
-      return;
+      setPreviewSongId(null);
+      setPreviewUseSynth(false);
     }
-    const br = brandingMap[previewPlayingId];
-    const track = teamTracksMap[previewPlayingId];
-    if (br && track) {
-      sound.startStageBgm(br.conceptId, track);
-    }
-  }, [activeTab, previewPlayingId, brandingMap, teamTracksMap]);
+  }, [activeTab, previewSongId]);
 
   useEffect(() => {
     return () => {
@@ -193,15 +233,27 @@ export default function ResultBoard({
     };
   }, []);
 
-  const toggleDebutSongPreview = (teamId, conceptId) => {
-    if (previewPlayingId === teamId) {
+  const toggleDebutSongPreview = (songObj, fallbackConceptId = 'highteen') => {
+    if (!songObj) return;
+    if (previewSongId === songObj.id) {
       sound.stopStageBgm();
-      setPreviewPlayingId(null);
+      setPreviewSongId(null);
+      setPreviewUseSynth(false);
       return;
     }
-    const track = teamTracksMap[teamId];
-    sound.startStageBgm(conceptId, track);
-    setPreviewPlayingId(teamId);
+    sound.stopStageBgm();
+    setPreviewUseSynth(false);
+    setPreviewSongId(songObj.id);
+    if (!songObj.youtubeId) {
+      setPreviewUseSynth(true);
+      sound.startStageBgm(songObj.conceptId || fallbackConceptId);
+    }
+  };
+
+  const handlePreviewYoutubeFallback = () => {
+    setPreviewUseSynth(true);
+    const s = DEBUT_SONG_MAP[previewSongId];
+    sound.startStageBgm(s?.conceptId || selectedBranding.conceptId);
   };
 
   const [compareA, setCompareA] = useState(teams[0]?.id || '');
@@ -280,9 +332,22 @@ export default function ResultBoard({
         ...patch
       }
     }));
+    if (patch.conceptId) {
+      // Refresh recommended song shelf to highlight the newly chosen concept!
+      setRecommendedSongs(getFreshDebutSongOptions(patch.conceptId, 6));
+    }
+  };
+
+  const selectTeamDebutSong = (teamId, songObj) => {
+    if (!canEditSelectedTeam || teamId !== selectedTeam?.id || !songObj) return;
+    setTeamSongsMap((prev) => ({ ...prev, [teamId]: songObj }));
   };
 
   const handleConfirmDebut = () => {
+    setPreviewSongId(null);
+    sound.stopStageBgm();
+    // Remember used songs so future drafts serve fresh non-repeating recommendations!
+    rememberUsedSongIds(Object.values(teamSongsMap).map((s) => s?.id).filter(Boolean));
     setDebutConfirmed(true);
     sound.playRouletteWin();
     onSyncState({
@@ -757,37 +822,167 @@ export default function ResultBoard({
                 </div>
               </div>
 
+              {/* 🎵 DEBUT TITLE SONG SELECTOR (Real K-POP Girl Group & Boy Group Official Inst!) */}
+              <div className="rounded-2xl border border-pink-500/40 bg-[#12182b] p-3.5 sm:px-5 sm:py-4">
+                <YoutubeInstPlayer
+                  youtubeId={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.youtubeId || '' : ''}
+                  startSec={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.startSec || 42 : 42}
+                  playing={activeTab === 'debut' && Boolean(previewSongId) && !previewUseSynth}
+                  muted={sound.muted}
+                  onFallbackNeeded={handlePreviewYoutubeFallback}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-pink-300">
+                    <Music2 className="h-3.5 w-3.5" />
+                    <span>데뷔 타이틀곡 선택 (여돌 · 남돌 실제 Inst)</span>
+                    {teamSongsMap[selectedTeam.id] && (
+                      <span className="whitespace-nowrap rounded-full border border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-200">
+                        선택됨: ♪ {teamSongsMap[selectedTeam.id].title}
+                      </span>
+                    )}
+                  </div>
+
+                  {canEditSelectedTeam && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleShuffleRecommendedSongs(selectedBranding.conceptId)}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-[10px] font-black text-slate-200 hover:border-pink-400 hover:text-pink-200 sm:text-[11px]"
+                      >
+                        <Shuffle className="h-3 w-3" />
+                        <span>새 곡 추천</span>
+                      </button>
+                      <select
+                        value={teamSongsMap[selectedTeam.id]?.id || ''}
+                        onChange={(e) => {
+                          const found = DEBUT_SONG_MAP[e.target.value];
+                          if (found) selectTeamDebutSong(selectedTeam.id, found);
+                        }}
+                        className="max-w-[140px] rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-bold text-cyan-200 outline-none sm:max-w-[200px] sm:text-[11px]"
+                      >
+                        <option value="" disabled>
+                          전체 {DEBUT_SONGS.length}곡 중 선택
+                        </option>
+                        {DEBUT_SONGS.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            [{s.sourceType}] {s.title} ({s.instSource})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Curated 6-Song Interactive Grid (Fresh every game!) */}
+                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {(() => {
+                    const currentSong = teamSongsMap[selectedTeam.id];
+                    const list =
+                      currentSong && !recommendedSongs.some((s) => s.id === currentSong.id)
+                        ? [currentSong, ...recommendedSongs.slice(0, 5)]
+                        : recommendedSongs;
+                    return list.map((song) => {
+                      const isChosen = currentSong?.id === song.id;
+                      const isPlayingThis = previewSongId === song.id;
+                      const isConceptFit = song.conceptId === selectedBranding.conceptId;
+                      return (
+                        <div
+                          key={song.id}
+                          onClick={() => canEditSelectedTeam && selectTeamDebutSong(selectedTeam.id, song)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 transition ${
+                            canEditSelectedTeam ? 'cursor-pointer' : 'cursor-default'
+                          } ${
+                            isChosen
+                              ? 'border-pink-400 bg-pink-500/15 shadow-[0_0_16px_rgba(244,114,182,0.22)]'
+                              : 'border-slate-700/80 bg-[#0e1424] hover:border-slate-500'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-xs font-black text-white">
+                                ♪ {song.title}
+                              </span>
+                              {isConceptFit && (
+                                <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-black text-emerald-300">
+                                  찰떡
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] font-semibold text-slate-400">
+                              <span
+                                className={`shrink-0 rounded px-1 py-0.5 text-[8.5px] font-black ${
+                                  song.sourceType === '남돌 Inst'
+                                    ? 'bg-sky-500/20 text-sky-300'
+                                    : 'bg-fuchsia-500/20 text-fuchsia-300'
+                                }`}
+                              >
+                                {song.sourceType}
+                              </span>
+                              <span className="truncate">{song.instSource}</span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleDebutSongPreview(song, selectedBranding.conceptId);
+                            }}
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+                              isPlayingThis
+                                ? 'border-pink-300 bg-pink-500 text-white shadow'
+                                : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/30'
+                            }`}
+                            title={isPlayingThis ? '미리듣기 정지' : '실제 Inst 미리듣기'}
+                          >
+                            {isPlayingThis ? (
+                              <Square className="h-3 w-3 fill-current" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5 fill-current" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
+
               {/* LIVE PIXEL SQUAD DEBUT PREVIEW BAR */}
               <div className="rounded-2xl border border-cyan-500/35 bg-[#12182b] p-3.5 sm:px-5 sm:py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-cyan-300">
                     <span>👾 도트 라인업 ({selectedBrandEval.concept.label})</span>
-                    {teamTracksMap[selectedTeam.id] && (
+                    {teamSongsMap[selectedTeam.id] && (
                       <span className="whitespace-nowrap rounded-full border border-pink-400/50 bg-pink-500/15 px-2 py-0.5 text-[10px] text-pink-200">
-                        ♪ {teamTracksMap[selectedTeam.id].title} ({teamTracksMap[selectedTeam.id].bpm} BPM)
+                        ♪ {teamSongsMap[selectedTeam.id].title} ({teamSongsMap[selectedTeam.id].bpm} BPM)
                       </span>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() =>
-                      toggleDebutSongPreview(selectedTeam.id, selectedBranding.conceptId)
+                      toggleDebutSongPreview(
+                        teamSongsMap[selectedTeam.id],
+                        selectedBranding.conceptId
+                      )
                     }
                     className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-black transition ${
-                      previewPlayingId === selectedTeam.id
+                      previewSongId === teamSongsMap[selectedTeam.id]?.id
                         ? 'border-pink-400 bg-pink-500/25 text-pink-100'
                         : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
                     }`}
                   >
-                    {previewPlayingId === selectedTeam.id ? (
+                    {previewSongId === teamSongsMap[selectedTeam.id]?.id ? (
                       <>
                         <Square className="h-3 w-3 fill-current" />
-                        <span>데뷔곡 정지</span>
+                        <span>Inst 정지</span>
                       </>
                     ) : (
                       <>
                         <Volume2 className="h-3.5 w-3.5" />
-                        <span>데뷔곡 미리듣기</span>
+                        <span>선택곡 Inst 듣기</span>
                       </>
                     )}
                   </button>
@@ -891,6 +1086,9 @@ export default function ResultBoard({
                   <div className={`mt-1 text-xs font-bold ${theme.subText}`}>
                     구단: {selectedTeam.name} ({selectedTeam.agency}) · 최종{' '}
                     {selectedTeam.roster?.length || 0}인조 데뷔 라인업
+                    {teamSongsMap[selectedTeam.id] && (
+                      <> · 타이틀곡 ♪ {teamSongsMap[selectedTeam.id].title}</>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1014,6 +1212,7 @@ export default function ResultBoard({
           teams={teams}
           brandingMap={brandingMap}
           teamTracksMap={teamTracksMap}
+          teamSongsMap={teamSongsMap}
           votes={votes}
           liveMaster={liveMaster}
           showResultsMap={showResultsMap}

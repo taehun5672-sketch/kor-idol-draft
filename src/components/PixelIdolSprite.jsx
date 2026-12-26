@@ -332,9 +332,10 @@ function applyOutline(buf, outlineColor = INK) {
 /**
  * Draw full Differentiated Chibi Pixel Idol onto a 40x46 buffer
  */
-function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
+function buildIdolBuffer({ hairPal, traits, outfit, mode, frame, bonusActive = false }) {
   const buf = createBuffer();
-  const f = frame % 4;
+  const f8 = ((frame % 8) + 8) % 8;
+  const f = f8 % 4;
   const sig = traits.sig || '#f472b6';
   const style = traits.style || 'long_straight';
   const bangs = traits.bangs || 'parted';
@@ -342,11 +343,14 @@ function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
   const mark = traits.mark || 'none';
   const tm = traits.tm || 'ribbon_big';
 
+  // Rich 8-beat K-POP choreography vertical bounce & body sway!
   const bobY =
     mode === 'dance'
-      ? f === 1 || f === 3
-        ? -1
-        : 0
+      ? f8 === 6
+        ? -2 // Climax jump!
+        : f8 === 1 || f8 === 3 || f8 === 5
+          ? -1
+          : 0
       : mode === 'walk'
         ? f % 2 === 1
           ? -1
@@ -356,7 +360,14 @@ function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
             ? -1
             : 0
           : 0;
-  const sway = mode === 'dance' ? (f === 1 ? -1 : f === 3 ? 1 : 0) : 0;
+  const sway =
+    mode === 'dance'
+      ? f8 === 1 || f8 === 5
+        ? -1
+        : f8 === 3 || f8 === 7
+          ? 1
+          : 0
+      : 0;
 
   const cx = 2; // Center shift for 40px width (previously 36px -> +2px)
   const hy = 10 + bobY; // Head top anchor (leaves 10px headroom for bunny ears / beret / halo!)
@@ -480,13 +491,37 @@ function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
       rightFootY = by + 12;
     }
   } else if (mode === 'dance') {
-    if (f === 1) {
+    // 8-beat detailed K-POP footwork: side steps, kicks, cross-step & highlight jump!
+    if (f8 === 1) {
+      leftLegX = cx + 12;
+      leftFootY = by + 11;
+      rightLegX = cx + 20;
+    } else if (f8 === 2) {
       leftLegX = cx + 13;
+      rightLegX = cx + 21;
+    } else if (f8 === 3) {
+      leftLegX = cx + 13;
+      rightLegX = cx + 21;
+      rightFootY = by + 11;
+    } else if (f8 === 4) {
+      // Crisp center snap stance
+      leftLegX = cx + 15;
+      rightLegX = cx + 18;
+    } else if (f8 === 5) {
+      // Dynamic hip-turn step
+      leftLegX = cx + 12;
+      rightLegX = cx + 19;
       leftFootY = by + 12;
-      rightLegX = cx + 20;
-    } else if (f === 3) {
-      leftLegX = cx + 13;
-      rightLegX = cx + 20;
+    } else if (f8 === 6) {
+      // Highlight V-Jump! Both boots lifted!
+      leftLegX = cx + 12;
+      rightLegX = cx + 21;
+      leftFootY = by + 11;
+      rightFootY = by + 11;
+    } else if (f8 === 7) {
+      // Sassy pose kick
+      leftLegX = cx + 14;
+      rightLegX = cx + 21;
       rightFootY = by + 12;
     }
   }
@@ -549,28 +584,62 @@ function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
     rect(buf, cx + 28, hy + 5, 3, 1, sig);
     px(buf, cx + 29, hy + 6, '#f43f5e');
   } else if (mode === 'dance') {
-    if (f === 0) {
+    // 8-step detailed K-POP idol choreography poses!
+    if (f8 === 0) {
+      // 1) Custom mic hold + groove bounce
       rect(buf, cx + 10, by + 1, 3, 3, outfit.top);
       rect(buf, cx + 10, by + 4, 2, 2, SKIN);
       rect(buf, cx + 23, by, 3, 2, outfit.top);
       rect(buf, cx + 25, by - 1, 2, 3, SKIN);
-      rect(buf, cx + 26, by - 4, 2, 2, sig); // Signature color custom stage mic!
+      rect(buf, cx + 26, by - 4, 2, 2, sig);
       rect(buf, cx + 26, by - 2, 1, 3, '#475569');
-    } else if (f === 1) {
+    } else if (f8 === 1) {
+      // 2) Left high diagonal point-dance!
       rect(buf, cx + 9, by - 1, 4, 2, outfit.top);
-      rect(buf, cx + 7, by - 3, 3, 3, SKIN);
+      rect(buf, cx + 7, by - 4, 3, 4, SKIN);
       rect(buf, cx + 23, by + 1, 3, 2, outfit.top);
       rect(buf, cx + 25, by + 2, 2, 2, SKIN);
-    } else if (f === 2) {
-      rect(buf, cx + 9, by + 1, 4, 2, outfit.top);
-      rect(buf, cx + 7, by, 3, 2, SKIN);
-      rect(buf, cx + 23, by + 1, 4, 2, outfit.top);
-      rect(buf, cx + 26, by, 3, 2, SKIN);
-    } else {
+    } else if (f8 === 2) {
+      // 3) Wide wing wave (shoulders out!)
+      rect(buf, cx + 8, by + 1, 5, 2, outfit.top);
+      rect(buf, cx + 6, by, 3, 2, SKIN);
+      rect(buf, cx + 23, by + 1, 5, 2, outfit.top);
+      rect(buf, cx + 27, by, 3, 2, SKIN);
+    } else if (f8 === 3) {
+      // 4) Right high wave + sparkle!
       rect(buf, cx + 10, by + 1, 3, 2, outfit.top);
       rect(buf, cx + 9, by + 3, 2, 2, SKIN);
       rect(buf, cx + 23, by - 1, 4, 2, outfit.top);
-      rect(buf, cx + 26, by - 3, 3, 3, SKIN);
+      rect(buf, cx + 26, by - 4, 3, 4, SKIN);
+    } else if (f8 === 4) {
+      // 5) Sync chest cross / center clap point!
+      rect(buf, cx + 11, by + 1, 4, 2, outfit.top);
+      rect(buf, cx + 15, by + 2, 2, 2, SKIN);
+      rect(buf, cx + 21, by + 1, 4, 2, outfit.top);
+      rect(buf, cx + 19, by + 2, 2, 2, SKIN);
+    } else if (f8 === 5) {
+      // 6) Sassy hip-hand + salute point!
+      rect(buf, cx + 9, by + 2, 3, 2, outfit.top);
+      rect(buf, cx + 10, by + 4, 2, 2, SKIN);
+      rect(buf, cx + 23, by - 1, 3, 3, outfit.top);
+      rect(buf, cx + 24, by - 3, 2, 3, SKIN);
+    } else if (f8 === 6) {
+      // 7) Both arms HIGH V-JUMP climax!
+      rect(buf, cx + 9, by - 1, 4, 2, outfit.top);
+      rect(buf, cx + 7, by - 4, 3, 3, SKIN);
+      rect(buf, cx + 23, by - 1, 4, 2, outfit.top);
+      rect(buf, cx + 26, by - 4, 3, 3, SKIN);
+      px(buf, cx + 6, by - 6, '#fde047');
+      px(buf, cx + 29, by - 6, '#fde047');
+    } else {
+      // 8) Cheek heart / camera wink pose!
+      rect(buf, cx + 10, by, 3, 3, outfit.top);
+      rect(buf, cx + 11, by - 2, 3, 3, SKIN);
+      rect(buf, cx + 23, by + 1, 3, 2, outfit.top);
+      rect(buf, cx + 25, by + 2, 2, 2, SKIN);
+      px(buf, cx + 28, hy + 5, sig);
+      px(buf, cx + 30, hy + 5, sig);
+      rect(buf, cx + 28, hy + 6, 3, 1, '#f43f5e');
     }
   } else if (mode === 'walk') {
     const swing = f === 1 ? -1 : f === 3 ? 1 : 0;
@@ -843,6 +912,19 @@ function buildIdolBuffer({ hairPal, traits, outfit, mode, frame }) {
     px(buf, cx + 24, hy + 1, '#ffffff');
   }
 
+  // Extra golden sparkle pixels when this idol triggers a Live Stage Bonus!
+  if (bonusActive) {
+    const sp = f % 2 === 0 ? 0 : -1;
+    px(buf, cx + 4, hy + 2 + sp, '#fde047');
+    px(buf, cx + 3, hy + 3 + sp, '#ffffff');
+    px(buf, cx + 5, hy + 3 + sp, '#ffffff');
+    px(buf, cx + 4, hy + 4 + sp, '#fde047');
+    px(buf, cx + 32, hy + 1 - sp, '#fde047');
+    px(buf, cx + 31, hy + 2 - sp, '#ffffff');
+    px(buf, cx + 33, hy + 2 - sp, '#ffffff');
+    px(buf, cx + 32, hy + 3 - sp, '#fde047');
+  }
+
   return applyOutline(buf, INK);
 }
 
@@ -916,6 +998,19 @@ function buildMcBuffer({ pose = 'announce', holdingTrophy = true, frame = 0 }) {
   rect(buf, cx + 11, hy + 5, 3, 3, '#1e293b');
   rect(buf, cx + 22, hy + 5, 3, 3, '#1e293b');
 
+  // Extra golden sparkle pixels when this idol triggers a Live Stage Bonus!
+  if (bonusActive) {
+    const sp = f % 2 === 0 ? 0 : -1;
+    px(buf, cx + 4, hy + 2 + sp, '#fde047');
+    px(buf, cx + 3, hy + 3 + sp, '#ffffff');
+    px(buf, cx + 5, hy + 3 + sp, '#ffffff');
+    px(buf, cx + 4, hy + 4 + sp, '#fde047');
+    px(buf, cx + 32, hy + 1 - sp, '#fde047');
+    px(buf, cx + 31, hy + 2 - sp, '#ffffff');
+    px(buf, cx + 33, hy + 2 - sp, '#ffffff');
+    px(buf, cx + 32, hy + 3 - sp, '#fde047');
+  }
+
   return applyOutline(buf, INK);
 }
 
@@ -948,6 +1043,8 @@ export default function PixelIdolSprite({
   size = 'md', // 'sm' | 'md' | 'lg' | 'xl'
   showName = true,
   speechBubble = '',
+  speechHighlight = false,
+  bonusActive = false,
   className = ''
 }) {
   const canvasRef = useRef(null);
@@ -1019,9 +1116,9 @@ export default function PixelIdolSprite({
 
   useEffect(() => {
     if (externalFrame !== null || mode === 'idle') return undefined;
-    const speed = mode === 'walk' ? 190 : mode === 'trophy' ? 280 : 250;
+    const speed = mode === 'walk' ? 190 : mode === 'trophy' ? 260 : 230;
     const t = setInterval(() => {
-      setInternalFrame((f) => (f + 1) % 4);
+      setInternalFrame((f) => (f + 1) % 8);
     }, speed);
     return () => clearInterval(t);
   }, [externalFrame, mode]);
@@ -1035,10 +1132,11 @@ export default function PixelIdolSprite({
       traits,
       outfit,
       mode,
-      frame: activeFrame
+      frame: activeFrame,
+      bonusActive
     });
     paintBufferToCanvas(canvasRef.current, buf);
-  }, [hairPal, traits, outfit, mode, activeFrame]);
+  }, [hairPal, traits, outfit, mode, activeFrame, bonusActive]);
 
   const scale =
     size === 'xl'
@@ -1064,7 +1162,13 @@ export default function PixelIdolSprite({
   return (
     <div className={`relative inline-flex flex-col items-center select-none ${className}`}>
       {speechBubble && (
-        <div className="mb-1 max-w-[175px] rounded-xl border-2 border-slate-900 bg-white px-2.5 py-1 text-center text-[11px] font-black text-slate-950 shadow-lg">
+        <div
+          className={`mb-1 max-w-[185px] rounded-xl border-2 px-2.5 py-1 text-center text-[10px] font-black shadow-lg sm:text-[11px] ${
+            speechHighlight
+              ? 'border-amber-300 bg-gradient-to-r from-amber-300 via-yellow-200 to-pink-200 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.85)]'
+              : 'border-slate-900 bg-white/95 text-slate-950'
+          }`}
+        >
           {speechBubble}
         </div>
       )}
@@ -1076,7 +1180,8 @@ export default function PixelIdolSprite({
         style={{
           width: pxW,
           height: pxH,
-          transform: facing === 'left' ? 'scaleX(-1)' : undefined
+          transform: facing === 'left' ? 'scaleX(-1)' : undefined,
+          filter: bonusActive ? 'drop-shadow(0 0 12px rgba(250, 204, 21, 0.95))' : undefined
         }}
         className="pixelated drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)]"
       />

@@ -655,6 +655,34 @@ class SoundEngine {
     this._kick(Math.max(0, durationSec - 0.05), 0.24);
   }
 
+  // 무대 랜덤 보너스 / 잭팟 뽕맛 "띠링~!" 효과음 (normal / super / jackpot)
+  playBonusChime(tier = 'normal') {
+    if (this.muted) return;
+    if (tier === 'jackpot') {
+      const notes = [1046.5, 1318.5, 1567.98, 2093.0, 2637.02];
+      notes.forEach((f, idx) => {
+        this._tone(f, 0.34, { type: 'triangle', volume: 0.14, delay: idx * 0.052 });
+        this._tone(f * 0.5, 0.28, { type: 'sine', volume: 0.08, delay: idx * 0.052 });
+      });
+      this._kick(0.02, 0.22);
+      this._filteredNoise(0.65, 0.09, 0.12, 'bandpass', 1100);
+      return;
+    }
+    if (tier === 'super') {
+      const notes = [987.77, 1318.5, 1567.98, 1975.53];
+      notes.forEach((f, idx) => {
+        this._tone(f, 0.28, { type: 'triangle', volume: 0.13, delay: idx * 0.052 });
+        this._tone(f * 1.5, 0.16, { type: 'sine', volume: 0.05, delay: idx * 0.052 + 0.01 });
+      });
+      this._filteredNoise(0.35, 0.06, 0.1, 'highpass', 3200);
+      return;
+    }
+    // Signature crisp "띠링~!" chime
+    this._tone(1174.66, 0.16, { type: 'triangle', volume: 0.13, delay: 0 });
+    this._tone(1760.0, 0.34, { type: 'triangle', volume: 0.15, delay: 0.07 });
+    this._tone(2349.32, 0.22, { type: 'sine', volume: 0.065, delay: 0.08 });
+  }
+
   // 음방 1위 / 개인·팀 부문 수상 팡파레
   playAwardFanfare() {
     this._kick(0, 0.25);
