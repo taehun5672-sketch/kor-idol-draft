@@ -1,9 +1,63 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronRight, FastForward, Play, RotateCcw, Sparkles, Trophy } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, FastForward, Film, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
 import { IDOL_MAP } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
 import { sound } from '../utils/sound';
 import PixelIdolSprite, { PixelMcSprite } from './PixelIdolSprite';
+
+const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function extractYoutubeId(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (YT_ID_RE.test(trimmed)) return trimmed;
+  const m = trimmed.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
+
+function getIdolYoutubeId(idol, liveMaster) {
+  if (!idol) return '';
+  const custom = liveMaster?.photos?.[idol.id];
+  if (custom) {
+    const customId = extractYoutubeId(custom);
+    if (customId) return customId;
+  }
+  return extractYoutubeId(idol.defaultYoutubeId || '');
+}
+
+/**
+ * Resolve the winning idol & verified YouTube fancam ID for any award
+ * (Individual winner OR Team/Daesang center ace!)
+ */
+function resolveAwardFancam(award, liveMaster) {
+  if (!award) return null;
+  if (award.scope === 'individual' && award.winnerIdol) {
+    const ytId = getIdolYoutubeId(award.winnerIdol, liveMaster);
+    if (!ytId) return null;
+    return {
+      idol: award.winnerIdol,
+      youtubeId: ytId,
+      startSec: 52,
+      durationSec: 15
+    };
+  }
+  const roster = (award.winnerTeam?.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+  const sorted = [...roster].sort(
+    (a, b) => (b.stats?.visual || 0) * 0.5 + b.ovr * 0.5 - ((a.stats?.visual || 0) * 0.5 + a.ovr * 0.5)
+  );
+  for (const m of sorted) {
+    const ytId = getIdolYoutubeId(m, liveMaster);
+    if (ytId) {
+      return {
+        idol: m,
+        youtubeId: ytId,
+        startSec: 52,
+        durationSec: 15
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Custom Metallic Award Trophy SVG Graphics (7 distinct emblems + KOR Grand Awards logo)
@@ -227,10 +281,34 @@ export default function AwardsCeremony({
   const [phase, setPhase] = useState(initialCompleted ? 'summary' : 'ready');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(true);
+  // Local-only per-user fancam watch toggle (O / X) — never affects other players!
+  const [watchFancam, setWatchFancam] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kor_awards_watch_fancam');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  // Active in-app highlight fancam overlay: { idol, youtubeId, startSec, durationSec, awardTitle, fromLiveCeremony }
+  const [activeFancam, setActiveFancam] = useState(null);
+  const [fancamCountdown, setFancamCountdown] = useState(15);
+  const [keepWatchingFull, setKeepWatchingFull] = useState(false);
+  const fancamOpenedForIdxRef = useRef(-1);
+
   const [flashPulse, setFlashPulse] = useState(false);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 640
   );
+
+  const setWatchFancamPref = (val) => {
+    setWatchFancam(val);
+    try {
+      localStorage.setItem('kor_awards_watch_fancam', String(val));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -240,23 +318,54 @@ export default function AwardsCeremony({
   }, []);
 
   const finishCeremony = () => {
+    setActiveFancam(null);
     setPhase('summary');
     onComplete?.();
   };
 
   const currentAward = awards[currentIndex] || null;
   const isDaesang = currentAward?.scope === 'daesang';
+  const currentAwardFancam = useMemo(
+    () => resolveAwardFancam(currentAward, liveMaster),
+    [currentAward, liveMaster]
+  );
+
+  const openInAppFancam = (fancamObj, awardTitle, fromLiveCeremony = false) => {
+    if (!fancamObj?.youtubeId) return;
+    setKeepWatchingFull(false);
+    setFancamCountdown(fancamObj.durationSec || 15);
+    setActiveFancam({
+      ...fancamObj,
+      awardTitle,
+      fromLiveCeremony
+    });
+  };
+
+  const closeFancam = (advanceIfLive = false) => {
+    const wasLive = activeFancam?.fromLiveCeremony;
+    setActiveFancam(null);
+    setKeepWatchingFull(false);
+    if (advanceIfLive && wasLive) {
+      if (currentIndex + 1 < awards.length) {
+        setCurrentIndex((i) => i + 1);
+        setPhase('suspense');
+      } else {
+        finishCeremony();
+      }
+    }
+  };
 
   // Camera flash pulse on stage during walk & handoff!
   useEffect(() => {
-    if (phase !== 'walk' && phase !== 'handoff') return undefined;
+    if ((phase !== 'walk' && phase !== 'handoff') || activeFancam) return undefined;
     const t = setInterval(() => setFlashPulse((v) => !v), 360);
     return () => clearInterval(t);
-  }, [phase]);
+  }, [phase, activeFancam]);
 
   // Step 1: Suspense Drumroll -> Reveal & Winner Walks to MC!
   useEffect(() => {
     if (phase !== 'suspense' || !currentAward) return undefined;
+    fancamOpenedForIdxRef.current = -1;
     sound.playDrumroll(isDaesang ? 2.1 : 1.35);
     const t = setTimeout(() => {
       if (isDaesang) {
@@ -279,9 +388,35 @@ export default function AwardsCeremony({
     return () => clearTimeout(t);
   }, [phase, currentIndex]);
 
-  // Step 3: Optional auto-advance after acceptance speech
+  // Step 2.5: Auto-open in-app Highlight Fancam after trophy handoff if watchFancam === O!
+  useEffect(() => {
+    if (phase !== 'handoff' || !watchFancam || !currentAwardFancam) return undefined;
+    if (fancamOpenedForIdxRef.current === currentIndex) return undefined;
+    const t = setTimeout(() => {
+      fancamOpenedForIdxRef.current = currentIndex;
+      openInAppFancam(currentAwardFancam, currentAward?.title || '', true);
+    }, 1550);
+    return () => clearTimeout(t);
+  }, [phase, watchFancam, currentAwardFancam, currentIndex, currentAward?.title]);
+
+  // Step 2.8: Highlight clip 15s countdown (Ceremony stays 100% PAUSED while watching fancam!)
+  useEffect(() => {
+    if (!activeFancam || keepWatchingFull) return undefined;
+    if (fancamCountdown <= 0) return undefined;
+    const t = setInterval(() => {
+      setFancamCountdown((c) => Math.max(0, c - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [activeFancam, keepWatchingFull, fancamCountdown]);
+
+  // Step 3: Optional auto-advance after acceptance speech — STRICTLY PAUSED while watching fancam!
   useEffect(() => {
     if (phase !== 'handoff' || !autoAdvance) return undefined;
+    // Never advance to the next award while the user is watching a fancam or about to open one!
+    if (activeFancam) return undefined;
+    if (watchFancam && currentAwardFancam && fancamOpenedForIdxRef.current !== currentIndex) {
+      return undefined;
+    }
     const t = setTimeout(() => {
       if (currentIndex + 1 < awards.length) {
         setCurrentIndex((i) => i + 1);
@@ -291,14 +426,17 @@ export default function AwardsCeremony({
       }
     }, isDaesang ? 4500 : 3400);
     return () => clearTimeout(t);
-  }, [phase, autoAdvance, currentIndex, awards.length, isDaesang]);
+  }, [phase, autoAdvance, activeFancam, watchFancam, currentAwardFancam, currentIndex, awards.length, isDaesang]);
 
   const startCeremony = () => {
+    setActiveFancam(null);
+    fancamOpenedForIdxRef.current = -1;
     setCurrentIndex(0);
     setPhase('suspense');
   };
 
   const handleNext = () => {
+    setActiveFancam(null);
     if (currentIndex + 1 < awards.length) {
       setCurrentIndex((i) => i + 1);
       setPhase('suspense');
@@ -349,7 +487,39 @@ export default function AwardsCeremony({
                 <strong className="text-amber-300">올해의 걸그룹 대상(DAESANG)</strong>까지, 실제
                 시상식 무대에서 사회자에게 트로피를 수여받는 장면을 감상하세요!
               </p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {/* Local-Only Fancam Watch O / X Toggle on Ready Screen */}
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-pink-400/45 bg-slate-950/80 px-3.5 py-2 text-xs font-black text-slate-200">
+                  <Film className="h-4 w-4 text-pink-400" />
+                  <span>수상자 하이라이트 직캠 시청 (앱 내 재생)</span>
+                  <div className="flex overflow-hidden rounded-lg border border-slate-700 bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setWatchFancamPref(true)}
+                      className={`px-2.5 py-1 text-xs font-black transition ${
+                        watchFancam
+                          ? 'bg-pink-500 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      O
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWatchFancamPref(false)}
+                      className={`px-2.5 py-1 text-xs font-black transition ${
+                        !watchFancam
+                          ? 'bg-slate-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      X
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={startCeremony}
@@ -383,7 +553,31 @@ export default function AwardsCeremony({
                       : '팀 부문'}
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  {/* Local-only Fancam Watch O / X Toggle */}
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-pink-400/50 bg-black/55 px-2 py-0.5 text-[10px] font-black text-pink-200 sm:text-[11px]">
+                    <Film className="h-3 w-3 text-pink-400" />
+                    <span>직캠</span>
+                    <button
+                      type="button"
+                      onClick={() => setWatchFancamPref(true)}
+                      className={`rounded px-1.5 py-0.5 transition ${
+                        watchFancam ? 'bg-pink-500 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      O
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWatchFancamPref(false)}
+                      className={`rounded px-1.5 py-0.5 transition ${
+                        !watchFancam ? 'bg-slate-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      X
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => setAutoAdvance((v) => !v)}
@@ -549,20 +743,35 @@ export default function AwardsCeremony({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleNext}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
-                  >
-                    <span>
-                      {currentIndex + 1 < awards.length
-                        ? currentIndex + 2 === awards.length
-                          ? '🏆 대망의 대상 발표!'
-                          : '다음 부문 발표'
-                        : '🎉 전체 수상자 명단 보기'}
-                    </span>
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {currentAwardFancam && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openInAppFancam(currentAwardFancam, currentAward.title, true)
+                        }
+                        className="flex items-center gap-1.5 rounded-xl border border-pink-400/70 bg-pink-500/20 px-3.5 py-2.5 text-xs font-black text-pink-100 hover:bg-pink-500/35"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        <span>하이라이트 직캠</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                    >
+                      <span>
+                        {currentIndex + 1 < awards.length
+                          ? currentIndex + 2 === awards.length
+                            ? '🏆 대망의 대상 발표!'
+                            : '다음 부문 발표'
+                          : '🎉 전체 수상자 명단 보기'}
+                      </span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -611,6 +820,19 @@ export default function AwardsCeremony({
                   <div className="mt-1 text-xs font-bold text-amber-200">
                     {daesangAward.winnerTeam.name} · {daesangAward.metric}
                   </div>
+                  {(() => {
+                    const fc = resolveAwardFancam(daesangAward, liveMaster);
+                    return fc ? (
+                      <button
+                        type="button"
+                        onClick={() => openInAppFancam(fc, daesangAward.title, false)}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-pink-400/70 bg-pink-500/20 px-2.5 py-1 text-[11px] font-black text-pink-100 hover:bg-pink-500/35"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        <span>센터 {fc.idol.name} 하이라이트 직캠</span>
+                      </button>
+                    ) : null;
+                  })()}
                 </div>
               </div>
 
@@ -652,26 +874,41 @@ export default function AwardsCeremony({
                   </div>
 
                   {aw.winnerIdol && (
-                    <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-slate-950/75 px-2 py-1.5 sm:mt-3 sm:gap-2 sm:px-2.5 sm:py-2">
-                      <PixelIdolSprite
-                        idol={aw.winnerIdol}
-                        liveMaster={liveMaster}
-                        conceptId={brandingMap[aw.winnerTeam?.id]?.conceptId || 'highteen'}
-                        mode="idle"
-                        size={isMobile ? 'xs' : 'sm'}
-                        showName={false}
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-black text-white sm:text-sm">
-                          {aw.winnerIdol.name}
-                        </div>
-                        <div className="truncate text-[9px] font-bold text-cyan-300 sm:text-[10px]">
-                          {aw.winnerIdol.group}
-                        </div>
-                        <div className="truncate text-[9px] font-extrabold text-amber-200 sm:text-[10px]">
-                          {aw.metric}
+                    <div className="mt-2 flex flex-col gap-1.5 rounded-xl bg-slate-950/75 px-2 py-1.5 sm:mt-3 sm:px-2.5 sm:py-2">
+                      <div className="flex items-center gap-1.5 sm:gap-2">
+                        <PixelIdolSprite
+                          idol={aw.winnerIdol}
+                          liveMaster={liveMaster}
+                          conceptId={brandingMap[aw.winnerTeam?.id]?.conceptId || 'highteen'}
+                          mode="idle"
+                          size={isMobile ? 'xs' : 'sm'}
+                          showName={false}
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-black text-white sm:text-sm">
+                            {aw.winnerIdol.name}
+                          </div>
+                          <div className="truncate text-[9px] font-bold text-cyan-300 sm:text-[10px]">
+                            {aw.winnerIdol.group}
+                          </div>
+                          <div className="truncate text-[9px] font-extrabold text-amber-200 sm:text-[10px]">
+                            {aw.metric}
+                          </div>
                         </div>
                       </div>
+                      {(() => {
+                        const fc = resolveAwardFancam(aw, liveMaster);
+                        return fc ? (
+                          <button
+                            type="button"
+                            onClick={() => openInAppFancam(fc, aw.title, false)}
+                            className="flex w-full items-center justify-center gap-1 rounded-lg border border-pink-400/50 bg-pink-500/15 py-1 text-[10px] font-black text-pink-200 hover:bg-pink-500/30"
+                          >
+                            <Film className="h-3 w-3" />
+                            <span>하이라이트 직캠</span>
+                          </button>
+                        ) : null;
+                      })()}
                     </div>
                   )}
                 </div>
@@ -709,8 +946,135 @@ export default function AwardsCeremony({
                       )}
                     </div>
                   </div>
+                  {(() => {
+                    const fc = resolveAwardFancam(aw, liveMaster);
+                    return fc ? (
+                      <button
+                        type="button"
+                        onClick={() => openInAppFancam(fc, aw.title, false)}
+                        className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-pink-400/60 bg-pink-500/20 px-2.5 py-1.5 text-[11px] font-black text-pink-100 hover:bg-pink-500/35"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        <span>직캠</span>
+                      </button>
+                    ) : null;
+                  })()}
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+          IN-APP WINNER HIGHLIGHT FANCAM MODAL (Local-only · Never opens new tab!)
+          Ceremony stays 100% PAUSED while watching!
+         =================================================================== */}
+      {activeFancam && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6"
+          onClick={() => closeFancam(activeFancam.fromLiveCeremony)}
+        >
+          <div
+            className="w-full max-w-2xl overflow-hidden rounded-3xl border-2 border-pink-400/80 bg-[#0f1426] shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#141b30] px-4 py-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[10px] font-black tracking-wider text-amber-300 sm:text-[11px]">
+                  <Film className="h-3.5 w-3.5 text-pink-400" />
+                  <span>🏆 {activeFancam.awardTitle} · 수상자 하이라이트 직캠</span>
+                </div>
+                <div className="mt-0.5 truncate text-sm font-black text-white sm:text-base">
+                  {activeFancam.idol.group} {activeFancam.idol.name}{' '}
+                  <span className="text-xs font-bold text-pink-300">
+                    '{activeFancam.idol.song}'
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {activeFancam.fromLiveCeremony && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWatchFancamPref(false);
+                      closeFancam(true);
+                    }}
+                    className="whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-[10px] font-black text-slate-300 hover:border-rose-400 hover:text-rose-200 sm:text-[11px]"
+                    title="이후 상부터 직캠 자동시청 끄기"
+                  >
+                    직캠 끄기 (X)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => closeFancam(activeFancam.fromLiveCeremony)}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 hover:border-pink-400 hover:text-white"
+                  aria-label="직캠 닫기"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Embedded In-App 16:9 YouTube Highlight Fancam Player (start=52s, end=67s unless full-watch!) */}
+            <div className="relative aspect-video w-full bg-black">
+              <iframe
+                key={`${activeFancam.youtubeId}_${keepWatchingFull ? 'full' : 'hl'}`}
+                src={`https://www.youtube.com/embed/${activeFancam.youtubeId}?autoplay=1&start=${
+                  activeFancam.startSec || 52
+                }${
+                  keepWatchingFull
+                    ? ''
+                    : `&end=${(activeFancam.startSec || 52) + (activeFancam.durationSec || 15)}`
+                }&rel=0&modestbranding=1&playsinline=1`}
+                title={`${activeFancam.idol.name} 하이라이트 직캠`}
+                className="h-full w-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+
+            {/* Footer Controls — Highlight Timer & Next Award Action */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#141b30] px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
+                {keepWatchingFull ? (
+                  <span className="text-cyan-300">🎬 전체 직캠 감상 중 · 시상식 일시정지</span>
+                ) : fancamCountdown > 0 ? (
+                  <span>
+                    ⏱️ 하이라이트 재생 중{' '}
+                    <strong className="font-mono text-amber-300">{fancamCountdown}초</strong>{' '}
+                    <span className="text-slate-400">(시청 중 상 안 넘어감)</span>
+                  </span>
+                ) : (
+                  <span className="font-black text-emerald-300">
+                    ✨ 하이라이트 감상 완료!
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {!keepWatchingFull && (
+                  <button
+                    type="button"
+                    onClick={() => setKeepWatchingFull(true)}
+                    className="whitespace-nowrap rounded-xl border border-slate-600 bg-slate-900 px-3 py-1.5 text-[11px] font-black text-slate-200 hover:border-cyan-400 hover:text-cyan-200"
+                  >
+                    계속 보기
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => closeFancam(activeFancam.fromLiveCeremony)}
+                  className="flex items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-4 py-1.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                >
+                  <span>
+                    {activeFancam.fromLiveCeremony ? '닫고 다음 상 발표 →' : '닫기'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
