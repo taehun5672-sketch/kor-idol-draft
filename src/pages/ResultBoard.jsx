@@ -148,7 +148,7 @@ export default function ResultBoard({
   const [activeTab, setActiveTab] = useState(
     gameState.debutConfirmed && gameState.initialTab ? gameState.initialTab : 'debut'
   ); // 'debut' | 'battle' | 'awards' | 'radar' | 'trade'
-  const [debutStep, setDebutStep] = useState('branding'); // 'branding' | 'poster' (clean 2-step mobile flow!)
+  const [debutStep, setDebutStep] = useState('branding'); // 'branding' | 'stage' | 'poster' (3 clean bite-sized mobile steps!)
   const [selectedTeamId, setSelectedTeamId] = useState(myOwnedTeam?.id || teams[0]?.id || '');
 
   // Support Admin 1-click quick jump between Music Show Battle & Official Awards
@@ -241,7 +241,10 @@ export default function ResultBoard({
       })
     ];
   });
-  const [showNewsFeed, setShowNewsFeed] = useState(true);
+  // Default collapsed on mobile (<640px) so the 1-line live headline ticker saves ~200px of vertical height!
+  const [showNewsFeed, setShowNewsFeed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 640
+  );
 
   const pushMediaNews = (type, payload) => {
     setMediaFeed((prev) => [createMediaFeedItem(type, payload), ...prev].slice(0, 12));
@@ -867,14 +870,28 @@ export default function ResultBoard({
               </span>
             )}
           </div>
-          <h1 className="truncate text-sm font-black text-white sm:mt-1.5 sm:text-2xl">
-            {gameState.isAllStarChampionship
-              ? '👑 명예의 전당 · 역대 걸그룹 왕중왕전'
-              : comebackDrafting
-                ? '🔥 시즌 2 컴백! 2집 콘셉트 · 신곡 확정'
-                : debutConfirmed
-                  ? `🔥 ${albumEra}집 활동 중! 4대 음방 & 시상식`
-                  : '🚀 팀 데뷔 — 그룹명·콘셉트·타이틀곡 확정'}
+          <h1 className="truncate text-xs font-black text-white sm:mt-1.5 sm:text-2xl">
+            {gameState.isAllStarChampionship ? (
+              <>
+                <span className="sm:hidden">👑 왕중왕전</span>
+                <span className="hidden sm:inline">👑 명예의 전당 · 역대 걸그룹 왕중왕전</span>
+              </>
+            ) : comebackDrafting ? (
+              <>
+                <span className="sm:hidden">🔥 2집 컴백 준비</span>
+                <span className="hidden sm:inline">🔥 시즌 2 컴백! 2집 콘셉트 · 신곡 확정</span>
+              </>
+            ) : debutConfirmed ? (
+              <>
+                <span className="sm:hidden">🔥 {albumEra}집 활동 중</span>
+                <span className="hidden sm:inline">🔥 {albumEra}집 활동 중! 4대 음방 & 시상식</span>
+              </>
+            ) : (
+              <>
+                <span className="sm:hidden">🚀 팀 데뷔 설정</span>
+                <span className="hidden sm:inline">🚀 팀 데뷔 — 그룹명·콘셉트·타이틀곡 확정</span>
+              </>
+            )}
           </h1>
         </div>
 
@@ -926,28 +943,32 @@ export default function ResultBoard({
         </div>
       )}
 
-      {/* 3-1: REAL-TIME ENTERTAINMENT NEWS & FANDOM COMMUNITY REACTIONS TICKER */}
+      {/* 3-1: REAL-TIME ENTERTAINMENT NEWS & FANDOM COMMUNITY REACTIONS TICKER (Compact 1-line ticker on mobile!) */}
       {mediaFeed.length > 0 && (
-        <div className="mb-3 overflow-hidden rounded-2xl border border-slate-700/80 bg-[#11172a]/95 shadow-lg sm:mb-4">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/60 px-3 py-1.5 sm:px-4">
-            <div className="flex items-center gap-1.5 text-[11px] font-black text-cyan-300">
-              <Newspaper className="h-3.5 w-3.5 text-pink-400" />
-              <span>📰 실시간 연예 속보 & 팬덤 커뮤니티 반응</span>
-              <span className="rounded-full bg-pink-500/20 px-1.5 py-0.5 text-[9px] text-pink-200">
+        <div className="mb-2.5 overflow-hidden rounded-2xl border border-slate-700/80 bg-[#11172a]/95 shadow-lg sm:mb-4">
+          <div
+            onClick={() => setShowNewsFeed((v) => !v)}
+            className="flex cursor-pointer items-center justify-between gap-2 bg-slate-950/60 px-3 py-1.5 sm:px-4"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-black text-cyan-300">
+              <Newspaper className="h-3.5 w-3.5 shrink-0 text-pink-400" />
+              <span className="hidden shrink-0 sm:inline">📰 실시간 연예 속보 & 팬덤 반응</span>
+              <span className="shrink-0 rounded-full bg-pink-500/20 px-1.5 py-0.5 text-[9px] text-pink-200">
                 LIVE {mediaFeed.length}
               </span>
+              {!showNewsFeed && mediaFeed[0] && (
+                <span className="truncate text-[10.5px] font-bold text-slate-200">
+                  {mediaFeed[0].headline}
+                </span>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowNewsFeed((v) => !v)}
-              className="text-[10px] font-bold text-slate-400 hover:text-white"
-            >
-              {showNewsFeed ? '접기 ▲' : '펼치기 ▼'}
-            </button>
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-slate-400">
+              {showNewsFeed ? '접기 ▲' : '댓글 ▼'}
+            </span>
           </div>
 
           {showNewsFeed && (
-            <div className="divide-y divide-slate-800/70 px-3 py-2 sm:px-4">
+            <div className="divide-y divide-slate-800/70 border-t border-slate-800/80 px-3 py-2 sm:px-4">
               {mediaFeed.slice(0, 2).map((item) => (
                 <div key={item.id} className="py-1.5 first:pt-0.5 last:pb-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -956,7 +977,7 @@ export default function ResultBoard({
                     >
                       {item.tag}
                     </span>
-                    <span className="text-[11px] font-black text-white sm:text-xs">
+                    <span className="break-keep text-[11px] font-black text-white sm:text-xs">
                       {item.headline}
                     </span>
                     <span className="ml-auto text-[9.5px] font-semibold text-slate-500">
@@ -977,31 +998,33 @@ export default function ResultBoard({
         </div>
       )}
 
-      {/* Navigation Tabs — Single horizontal strip on mobile (zero vertical stacking!) */}
-      <div className="no-scrollbar mb-3.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:mb-6 sm:flex-wrap sm:gap-2 sm:pb-0">
+      {/* Navigation Tabs — 5-col equal grid on mobile (ALL 5 tabs visible with ZERO overflow!) */}
+      <div className="mb-3 grid grid-cols-5 gap-1 sm:mb-6 sm:flex sm:flex-wrap sm:gap-2">
         {[
-          { id: 'debut', short: '🚀 팀 데뷔', label: '🚀 팀 데뷔 (로스터 포스터)', locked: false },
+          { id: 'debut', icon: '🚀', short: '데뷔', label: '🚀 팀 데뷔 (로스터 포스터)', locked: false },
           {
             id: 'battle',
-            short: debutConfirmed ? '📺 4대 음방' : '🔒 4대 음방',
+            icon: debutConfirmed ? '📺' : '🔒',
+            short: '음방',
             label: debutConfirmed ? '📺 4대 음방 배틀' : '🔒 4대 음방 배틀 (데뷔 후)',
             locked: !debutConfirmed
           },
           {
             id: 'awards',
-            short: debutConfirmed ? '🏆 시상식' : '🔒 시상식',
+            icon: debutConfirmed ? '🏆' : '🔒',
+            short: '시상식',
             label: debutConfirmed ? '🏆 공식 시상식 & 우승 투표' : '🔒 공식 시상식 (데뷔 후)',
             locked: !debutConfirmed
           },
-          { id: 'radar', short: '📊 레이더', label: '📊 구단 5각 레이더 비교', locked: false },
-          { id: 'trade', short: '🤝 트레이드', label: '🤝 사후 1:1 트레이드', locked: false }
+          { id: 'radar', icon: '📊', short: '레이더', label: '📊 구단 5각 레이더 비교', locked: false },
+          { id: 'trade', icon: '🤝', short: '거래', label: '🤝 사후 1:1 트레이드', locked: false }
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             disabled={tab.locked}
             onClick={() => !tab.locked && setActiveTab(tab.id)}
-            className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-3 py-2 text-xs font-black transition sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-sm ${
+            className={`flex flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-[10.5px] font-black leading-tight transition sm:flex-row sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-sm ${
               activeTab === tab.id
                 ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_20px_rgba(34,211,238,0.2)]'
                 : tab.locked
@@ -1009,8 +1032,11 @@ export default function ResultBoard({
                   : 'border-slate-700/80 bg-[#141b2e] text-slate-300 hover:border-slate-500'
             }`}
           >
-            <span className="sm:hidden">{tab.short}</span>
-            <span className="hidden sm:inline">{tab.label}</span>
+            <span className="flex flex-col items-center sm:hidden">
+              <span className="text-xs leading-none">{tab.icon}</span>
+              <span className="mt-0.5 whitespace-nowrap">{tab.short}</span>
+            </span>
+            <span className="hidden whitespace-nowrap sm:inline">{tab.label}</span>
           </button>
         ))}
       </div>
@@ -1043,9 +1069,9 @@ export default function ResultBoard({
             </div>
           )}
 
-          {/* Club Selector Chips + 2-Step Debut Sub-Switcher */}
+          {/* Club Selector Chips (2-col grid on mobile so zero right-edge clipping!) + 3-Step Debut Sub-Switcher */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2 sm:pb-0">
+            <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
               {teams.map((t) => {
                 const st = computeTeamStats(t.roster || []);
                 const syn = computeTeamSynergies(t.roster || []);
@@ -1056,19 +1082,20 @@ export default function ResultBoard({
                     key={t.id}
                     type="button"
                     onClick={() => setSelectedTeamId(t.id)}
-                    className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 transition sm:px-3.5 sm:py-2 ${
+                    className={`flex min-w-0 items-center justify-between gap-1 rounded-xl border-2 px-2 py-1.5 transition sm:justify-start sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                       active
                         ? 'border-cyan-400 bg-[#1c2848] text-white'
                         : 'border-slate-700 bg-[#141b2e] text-slate-300 hover:border-slate-500'
                     }`}
                   >
-                    <AgencyLogo agency={t.agency} size={20} />
-                    <span className="text-[11px] font-black sm:text-xs">
-                      {t.name}
-                      {isMine ? ' (내 팀)' : ''}
-                    </span>
-                    {!isMine && <Lock className="h-3 w-3 shrink-0 text-slate-400" />}
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-300">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <AgencyLogo agency={t.agency} size={18} />
+                      <span className="truncate text-[11px] font-black sm:text-xs">
+                        {t.name}
+                        {isMine ? ' ★' : ''}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.5 text-[9.5px] font-black text-amber-300 sm:px-1.5 sm:text-[10px]">
                       {st.ovr}
                       {syn.totalBonus > 0 ? `+${syn.totalBonus}` : ''}
                     </span>
@@ -1077,29 +1104,40 @@ export default function ResultBoard({
               })}
             </div>
 
-            {/* Clean 2-Step Segmented Switcher inside Team Debut! */}
-            <div className="grid shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/80 bg-[#0e1424] p-1">
+            {/* Clean 3-Step Segmented Switcher inside Team Debut (bite-sized 1-screen steps!) */}
+            <div className="grid shrink-0 grid-cols-3 gap-1 rounded-2xl border border-slate-700/80 bg-[#0e1424] p-1">
               <button
                 type="button"
                 onClick={() => setDebutStep('branding')}
-                className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                className={`whitespace-nowrap rounded-xl px-2 py-1.5 text-[11px] font-black transition sm:px-3 sm:text-xs ${
                   debutStep === 'branding'
                     ? 'bg-gradient-to-r from-pink-500 to-violet-500 text-white shadow'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                1️⃣ 브랜딩 · 도트
+                1️⃣ 콘셉트·곡
+              </button>
+              <button
+                type="button"
+                onClick={() => setDebutStep('stage')}
+                className={`whitespace-nowrap rounded-xl px-2 py-1.5 text-[11px] font-black transition sm:px-3 sm:text-xs ${
+                  debutStep === 'stage'
+                    ? 'bg-gradient-to-r from-amber-400 to-pink-400 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                2️⃣ 파트·공약
               </button>
               <button
                 type="button"
                 onClick={() => setDebutStep('poster')}
-                className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                className={`whitespace-nowrap rounded-xl px-2 py-1.5 text-[11px] font-black transition sm:px-3 sm:text-xs ${
                   debutStep === 'poster'
                     ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                2️⃣ 포스터 · 저장
+                3️⃣ 포스터
               </button>
             </div>
           </div>
@@ -1298,29 +1336,47 @@ export default function ResultBoard({
                     }`}
                   >
                     <div className="flex items-center gap-1.5 font-black">
-                      <Target className="h-3.5 w-3.5 text-amber-300" />
-                      <span>
+                      <Target className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span className="break-keep">
                         비밀 미션: {selectedMissionEval.icon} {selectedMissionEval.title}
                       </span>
-                      <span className="text-[10px] font-semibold opacity-80">
+                      <span className="hidden text-[10px] font-semibold opacity-80 sm:inline">
                         ({selectedMissionEval.desc})
                       </span>
                     </div>
                     <span
-                      className={`rounded-lg px-2 py-0.5 text-[10px] font-black ${
+                      className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black ${
                         selectedMissionEval.done
                           ? 'bg-amber-400 text-slate-950'
                           : 'bg-slate-800 text-slate-400'
                       }`}
                     >
                       {selectedMissionEval.done
-                        ? `✅ 달성! 음방 +${selectedMissionEval.bonusPts}점`
+                        ? `✅ +${selectedMissionEval.bonusPts}점`
                         : `진행 ${selectedMissionEval.progress}`}
                     </span>
                   </div>
                 )}
-              </div>
 
+                {/* Quick Step-1 Footer Navigation */}
+                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-800 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDebutStep('stage')}
+                    className="rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-4 py-2 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                  >
+                    다음: 2️⃣ 파트 · 앵콜 공약 →
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===============================================================
+              DEBUT SUB-STEP 2: PART ALLOCATION + ENCORE PLEDGE + PIXEL SQUAD
+             =============================================================== */}
+          {debutStep === 'stage' && (
+            <div className="space-y-3">
               {/* 1-1 PART ALLOCATION & 3-2 1ST PLACE ENCORE PLEDGE STUDIO */}
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-violet-500/40 bg-[#12182b] p-3.5 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-12">
                 {/* 1-1: 4 Highlight Parts */}
@@ -1790,7 +1846,7 @@ export default function ResultBoard({
                     type="button"
                     disabled={Boolean(doneItem) || maxedOut}
                     onClick={() => handleRunPromoSchedule(sched.id)}
-                    className={`flex flex-col items-start justify-between gap-1 rounded-xl border-2 p-2.5 text-left transition ${
+                    className={`flex flex-col items-start justify-between gap-1.5 rounded-xl border-2 p-2.5 text-left transition ${
                       doneItem
                         ? 'border-emerald-400/70 bg-emerald-500/15'
                         : maxedOut
@@ -1798,21 +1854,21 @@ export default function ResultBoard({
                           : 'border-slate-700/80 bg-[#171f34] hover:border-cyan-400 hover:bg-[#1c2640]'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="text-xs font-black text-white">
+                    <div className="flex w-full flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="break-keep text-[11.5px] font-black leading-snug text-white sm:text-xs">
                         {sched.icon} {sched.title}
                       </span>
                       {doneItem ? (
-                        <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-950">
+                        <span className="w-fit shrink-0 whitespace-nowrap rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-950">
                           {doneItem.grade}등급!
                         </span>
                       ) : (
-                        <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black text-cyan-200">
+                        <span className="w-fit shrink-0 whitespace-nowrap rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black text-cyan-200">
                           {sched.buffLabel}
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] font-medium leading-snug text-slate-400">
+                    <div className="break-keep text-[10px] font-medium leading-snug text-slate-400">
                       {doneItem ? `✨ ${doneItem.aceName} 활약 완료!` : sched.subtitle}
                     </div>
                   </button>
@@ -1883,10 +1939,12 @@ export default function ResultBoard({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
                         <AgencyLogo agency={t.agency} size={34} />
-                        <div>
-                          <div className="text-sm font-black text-white">
+                        <div className="min-w-0">
+                          <div className="break-keep text-sm font-black text-white">
                             {gName}{' '}
-                            <span className="text-xs font-semibold text-slate-400">({t.name})</span>
+                            <span className="whitespace-nowrap text-xs font-semibold text-slate-400">
+                              ({t.name})
+                            </span>
                           </div>
                           <div className="text-[11px] font-bold text-slate-400">
                             팀 OVR {st.ovr}

@@ -61,6 +61,7 @@ export default function LobbyFlow({
 }) {
   // 3-step flow: 1 = Title Main, 2 = Mode Selection, 3 = Rules & Club Setup
   const [step, setStep] = useState(1);
+  const [step3MobileTab, setStep3MobileTab] = useState('rules'); // 'rules' | 'club' (keeps mobile Step 3 compact!)
   const [showJoinModal, setShowJoinModal] = useState(false);
 
   // Step 2: Environment + Draft Mode
@@ -594,7 +595,7 @@ export default function LobbyFlow({
                           className={`hidden h-5 w-5 shrink-0 sm:block ${active ? 'text-cyan-300' : 'text-slate-400'}`}
                         />
                       </div>
-                      <p className="mt-1.5 line-clamp-2 text-[10px] font-medium leading-snug text-slate-300 sm:mt-2 sm:line-clamp-none sm:text-xs sm:leading-relaxed">
+                      <p className="mt-1.5 line-clamp-2 break-keep text-[10px] font-medium leading-snug text-slate-300 sm:mt-2 sm:line-clamp-none sm:text-xs sm:leading-relaxed">
                         {info.desc}
                       </p>
                     </button>
@@ -681,28 +682,58 @@ export default function LobbyFlow({
         </div>
       )}
 
-      {/* STEP 3: DETAILED RULES & CLUB SETUP */}
+      {/* STEP 3: DETAILED RULES & CLUB SETUP (Clean 2-tab mobile view so zero excessive scrolling!) */}
       {step === 3 && (
         <div className="mx-auto max-w-5xl">
-          <div className="mb-6 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between sm:mb-6">
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#151c30] px-3.5 py-2 text-xs font-extrabold text-slate-300 hover:border-cyan-400 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-[#151c30] px-2.5 py-1.5 text-[11px] font-extrabold text-slate-300 hover:border-cyan-400 hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs"
             >
-              <ArrowLeft className="h-4 w-4" />
-              <span>모드 선택으로</span>
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>모드 선택</span>
             </button>
-            <div className="flex items-center gap-2 text-xs font-black text-slate-400">
-              <span className="rounded-full bg-cyan-400 px-2.5 py-0.5 text-slate-950">STEP 3 / 3</span>
-              <span className="text-white">세부 룰 & 내 구단 설정</span>
+            <div className="flex items-center gap-1.5 text-[11px] font-black text-slate-400 sm:gap-2 sm:text-xs">
+              <span className="rounded-full bg-cyan-400 px-2 py-0.5 text-slate-950 sm:px-2.5">STEP 3/3</span>
+              <span className="text-white">룰 & 구단 설정</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Mobile-Only 2-Tab Switcher (keeps Step 3 compact & 1-screen friendly!) */}
+          <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/80 bg-[#0e1424] p-1 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setStep3MobileTab('rules')}
+              className={`rounded-xl py-2 text-xs font-black transition ${
+                step3MobileTab === 'rules'
+                  ? 'bg-cyan-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              ⚙️ 1. 드래프트 룰
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep3MobileTab('club')}
+              className={`rounded-xl py-2 text-xs font-black transition ${
+                step3MobileTab === 'club'
+                  ? 'bg-pink-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              🏢 2. 내 구단 ({clubAgency})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
             {/* Left: Draft Rules */}
-            <div className="space-y-5 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-6 lg:col-span-6">
-              <h2 className="text-sm font-black uppercase tracking-wider text-cyan-300">
+            <div
+              className={`space-y-3.5 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-4 sm:space-y-5 sm:p-6 lg:col-span-6 ${
+                step3MobileTab === 'club' ? 'hidden lg:block' : 'block'
+              }`}
+            >
+              <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300 sm:text-sm">
                 드래프트 세부 룰
               </h2>
 
@@ -712,7 +743,7 @@ export default function LobbyFlow({
                   <span>세대 필터 (복수 선택)</span>
                   <span className="text-cyan-300">후보 풀: {eligibleCount}명</span>
                 </div>
-                <div className="mt-2 grid grid-cols-4 gap-2">
+                <div className="mt-1.5 grid grid-cols-4 gap-1.5 sm:mt-2 sm:gap-2">
                   {[2, 3, 4, 5].map((g) => {
                     const on = selectedGens.includes(g);
                     return (
@@ -720,7 +751,7 @@ export default function LobbyFlow({
                         key={g}
                         type="button"
                         onClick={() => toggleGen(g)}
-                        className={`rounded-xl border-2 py-2.5 text-xs font-black transition ${
+                        className={`rounded-xl border-2 py-2 text-xs font-black transition sm:py-2.5 ${
                           on
                             ? 'border-cyan-400 bg-cyan-500/20 text-white'
                             : 'border-slate-700 bg-[#181f33] text-slate-400 hover:border-slate-500'
@@ -734,19 +765,19 @@ export default function LobbyFlow({
               </div>
 
               {/* Rounds & Club Count */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-300">
-                    라운드 수 (로스터 인원)
+                  <label className="text-[11px] font-bold text-slate-300 sm:text-xs">
+                    라운드 수 (인원)
                   </label>
                   <select
                     value={rounds}
                     onChange={(e) => setRounds(Number(e.target.value))}
-                    className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#181f33] px-3 py-2.5 text-sm font-extrabold text-white outline-none focus:border-cyan-400"
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#181f33] px-2.5 py-2 text-xs font-extrabold text-white outline-none focus:border-cyan-400 sm:mt-1.5 sm:px-3 sm:py-2.5 sm:text-sm"
                   >
                     {[4, 5, 6, 7, 9].map((r) => (
                       <option key={r} value={r}>
-                        {r}라운드 ({r}인조 결성){r === 5 ? ' · 기본' : ''}
+                        {r}R ({r}인조){r === 5 ? ' · 기본' : ''}
                       </option>
                     ))}
                   </select>
@@ -754,37 +785,37 @@ export default function LobbyFlow({
 
                 {playType === 'local' ? (
                   <div>
-                    <label className="text-xs font-bold text-slate-300">참가 구단 수</label>
+                    <label className="text-[11px] font-bold text-slate-300 sm:text-xs">참가 구단 수</label>
                     <select
                       value={teamCount}
                       onChange={(e) => setTeamCount(Number(e.target.value))}
-                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#181f33] px-3 py-2.5 text-sm font-extrabold text-white outline-none focus:border-cyan-400"
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-[#181f33] px-2.5 py-2 text-xs font-extrabold text-white outline-none focus:border-cyan-400 sm:mt-1.5 sm:px-3 sm:py-2.5 sm:text-sm"
                     >
                       {[2, 3, 4, 5, 6, 8].map((n) => (
                         <option key={n} value={n}>
-                          {n}개 구단 (나 + AI {n - 1})
+                          {n}구단 (AI {n - 1})
                         </option>
                       ))}
                     </select>
                   </div>
                 ) : (
                   <div>
-                    <label className="text-xs font-bold text-slate-300">온라인 방 인원</label>
-                    <div className="mt-1.5 rounded-xl border border-slate-700 bg-[#181f33] px-3 py-2.5 text-sm font-extrabold text-pink-300">
-                      최대 8개 구단 참가 가능
+                    <label className="text-[11px] font-bold text-slate-300 sm:text-xs">온라인 방 인원</label>
+                    <div className="mt-1 rounded-xl border border-slate-700 bg-[#181f33] px-2.5 py-2 text-xs font-extrabold text-pink-300 sm:mt-1.5 sm:px-3 sm:py-2.5 sm:text-sm">
+                      최대 8개 구단
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Pick Timer & Same-Group Cap */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-300">픽 제한 타이머</label>
+                  <label className="text-[11px] font-bold text-slate-300 sm:text-xs">픽 제한 타이머</label>
                   <select
                     value={pickTimer}
                     onChange={(e) => setPickTimer(Number(e.target.value))}
-                    className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#181f33] px-3 py-2.5 text-sm font-extrabold text-white outline-none focus:border-cyan-400"
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#181f33] px-2.5 py-2 text-xs font-extrabold text-white outline-none focus:border-cyan-400 sm:mt-1.5 sm:px-3 sm:py-2.5 sm:text-sm"
                   >
                     <option value={15}>15초 (스피드)</option>
                     <option value={30}>30초 (표준)</option>
@@ -795,34 +826,34 @@ export default function LobbyFlow({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-300">동일 그룹 중복 제한</label>
+                  <label className="text-[11px] font-bold text-slate-300 sm:text-xs">동일 그룹 제한</label>
                   <select
                     value={maxSameGroup}
                     onChange={(e) => setMaxSameGroup(Number(e.target.value))}
-                    className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#181f33] px-3 py-2.5 text-sm font-extrabold text-white outline-none focus:border-cyan-400"
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#181f33] px-2.5 py-2 text-xs font-extrabold text-white outline-none focus:border-cyan-400 sm:mt-1.5 sm:px-3 sm:py-2.5 sm:text-sm"
                   >
                     <option value={0}>제한 없음</option>
-                    <option value={1}>그룹당 최대 1명</option>
-                    <option value={2}>그룹당 최대 2명 (추천)</option>
-                    <option value={3}>그룹당 최대 3명</option>
+                    <option value={1}>최대 1명</option>
+                    <option value={2}>최대 2명 (추천)</option>
+                    <option value={3}>최대 3명</option>
                   </select>
                 </div>
               </div>
 
               {/* 1) Independent AI Difficulty (Applies to ALL 4 Draft Modes!) */}
-              <div className="rounded-2xl border border-slate-700/90 bg-[#181f33] p-3.5">
+              <div className="rounded-2xl border border-slate-700/90 bg-[#181f33] p-3 sm:p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black text-cyan-200">
-                    🤖 AI 스카우팅 · 운영 난이도 (전 모드 공통)
+                  <span className="truncate text-xs font-black text-cyan-200">
+                    🤖 AI 난이도 (전 모드 공통)
                   </span>
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${getAiDifficultyConfig(aiDifficulty).badgeClass}`}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-black ${getAiDifficultyConfig(aiDifficulty).badgeClass}`}
                   >
                     {getAiDifficultyConfig(aiDifficulty).badge}
                   </span>
                 </div>
 
-                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                <div className="mt-2 grid grid-cols-3 gap-1.5 sm:mt-2.5 sm:gap-2">
                   {Object.values(AI_DIFFICULTIES).map((tier) => {
                     const active = aiDifficulty === tier.id;
                     return (
@@ -830,7 +861,7 @@ export default function LobbyFlow({
                         key={tier.id}
                         type="button"
                         onClick={() => setAiDifficulty(tier.id)}
-                        className={`rounded-xl border-2 px-2 py-2.5 text-center text-xs font-black transition ${
+                        className={`whitespace-nowrap rounded-xl border-2 px-1.5 py-2 text-center text-[11px] font-black transition sm:px-2 sm:py-2.5 sm:text-xs ${
                           active
                             ? tier.cardActive
                             : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
@@ -842,30 +873,30 @@ export default function LobbyFlow({
                   })}
                 </div>
 
-                <p className="mt-2 text-[11px] font-medium leading-relaxed text-slate-300">
+                <p className="mt-1.5 break-keep text-[10.5px] font-medium leading-snug text-slate-300 sm:mt-2 sm:text-[11px] sm:leading-relaxed">
                   {getAiDifficultyConfig(aiDifficulty).desc}
                 </p>
               </div>
 
               {/* 2) Independent 3-Tier Agency Budget Setting (Auction Mode C Only!) */}
               {draftMode === 'auction' && (
-                <div className="space-y-3 rounded-2xl border border-amber-500/45 bg-[#191e32] p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-2.5 rounded-2xl border border-amber-500/45 bg-[#191e32] p-3 sm:space-y-3 sm:p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-xs font-black text-amber-200">
-                      🏢 경매 소속사 규모별 자본 설정 (난이도 별개)
+                      🏢 경매 소속사 자본 (난이도 별개)
                     </span>
-                    <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-black text-amber-300">
-                      내 구단 {getAgencyTierConfig(userAgencyTier).budget.toLocaleString()}P · AI{' '}
+                    <span className="whitespace-nowrap rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                      나 {getAgencyTierConfig(userAgencyTier).budget.toLocaleString()}P · AI{' '}
                       {aiAgencyTier === 'mixed'
-                        ? '800~1,300P 혼합'
+                        ? '혼합'
                         : `${getAgencyTierConfig(aiAgencyTier).budget.toLocaleString()}P`}
                     </span>
                   </div>
 
                   {/* My Agency Budget Tier */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-bold text-slate-300">
-                      내 소속사 규모 (내 초기 포인트)
+                    <div className="mb-1 text-[10.5px] font-bold text-slate-300 sm:text-[11px]">
+                      내 소속사 규모
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
                       {Object.values(AGENCY_BUDGET_TIERS).map((tier) => {
@@ -875,13 +906,16 @@ export default function LobbyFlow({
                             key={tier.id}
                             type="button"
                             onClick={() => setUserAgencyTier(tier.id)}
-                            className={`flex flex-col items-center rounded-xl border-2 px-1.5 py-2 text-center transition ${
+                            className={`flex flex-col items-center rounded-xl border-2 px-1 py-1.5 text-center transition sm:px-1.5 sm:py-2 ${
                               active
                                 ? tier.cardActive
                                 : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                             }`}
                           >
-                            <span className="whitespace-nowrap text-[11px] font-black">
+                            <span className="whitespace-nowrap text-[11px] font-black sm:hidden">
+                              {tier.shortBadge}
+                            </span>
+                            <span className="hidden whitespace-nowrap text-[11px] font-black sm:inline">
                               {tier.badge}
                             </span>
                             <span className="mt-0.5 font-mono text-[10px] font-extrabold opacity-85">
@@ -893,12 +927,12 @@ export default function LobbyFlow({
                     </div>
                   </div>
 
-                  {/* Rival AI Agency Budget Tier */}
+                  {/* Rival AI Agency Budget Tier (2x2 on mobile -> 4 cols on sm+ for generous tap targets!) */}
                   <div>
-                    <div className="mb-1.5 text-[11px] font-bold text-slate-300">
-                      상대 AI 소속사 규모 (AI 초기 포인트)
+                    <div className="mb-1 text-[10.5px] font-bold text-slate-300 sm:text-[11px]">
+                      상대 AI 소속사 규모
                     </div>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       {Object.values(AGENCY_BUDGET_TIERS).map((tier) => {
                         const active = aiAgencyTier === tier.id;
                         return (
@@ -906,7 +940,7 @@ export default function LobbyFlow({
                             key={tier.id}
                             type="button"
                             onClick={() => setAiAgencyTier(tier.id)}
-                            className={`flex flex-col items-center rounded-xl border-2 px-1 py-2 text-center transition ${
+                            className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-2 text-center transition sm:flex-col sm:justify-center sm:px-1 ${
                               active
                                 ? tier.cardActive
                                 : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
@@ -915,7 +949,7 @@ export default function LobbyFlow({
                             <span className="whitespace-nowrap text-[11px] font-black">
                               {tier.shortBadge}
                             </span>
-                            <span className="mt-0.5 font-mono text-[10px] font-extrabold opacity-85">
+                            <span className="font-mono text-[10px] font-extrabold opacity-85 sm:mt-0.5">
                               {tier.budget.toLocaleString()}P
                             </span>
                           </button>
@@ -924,14 +958,14 @@ export default function LobbyFlow({
                       <button
                         type="button"
                         onClick={() => setAiAgencyTier('mixed')}
-                        className={`flex flex-col items-center rounded-xl border-2 px-1 py-2 text-center transition ${
+                        className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-2 text-center transition sm:flex-col sm:justify-center sm:px-1 ${
                           aiAgencyTier === 'mixed'
                             ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white shadow-[0_0_14px_rgba(232,121,249,0.25)]'
                             : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                         }`}
                       >
                         <span className="whitespace-nowrap text-[11px] font-black">🎲 혼합</span>
-                        <span className="mt-0.5 text-[10px] font-extrabold opacity-85">
+                        <span className="text-[10px] font-extrabold opacity-85 sm:mt-0.5">
                           소속사별
                         </span>
                       </button>
@@ -940,55 +974,81 @@ export default function LobbyFlow({
                 </div>
               )}
 
-              {/* 1R Order Roulette Toggle */}
-              <div className="flex items-center justify-between rounded-2xl border border-slate-700 bg-[#181f33] px-4 py-3">
-                <div>
-                  <div className="text-sm font-black text-white">🎲 1라운드 순번 추첨 룰렛</div>
-                  <div className="text-xs font-medium text-slate-400">
-                    시작 시 룰렛 연출로 1R 지명/호명 순번을 공정하게 추첨합니다.
+              {/* 1R Order Roulette Toggle (fixed w-11 shrink-0 switch!) */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-[#181f33] px-3.5 py-2.5 sm:px-4 sm:py-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-white sm:text-sm">🎲 1라운드 순번 추첨 룰렛</div>
+                  <div className="break-keep text-[10.5px] font-medium text-slate-400 sm:text-xs">
+                    시작 시 룰렛으로 1R 지명·호명 순번을 공정 추첨합니다.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRouletteEnabled((v) => !v)}
-                  className={`relative h-7 w-13 rounded-full px-1 transition ${
+                  className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
                     rouletteEnabled ? 'bg-cyan-400' : 'bg-slate-700'
                   }`}
                 >
                   <span
                     className={`block h-5 w-5 rounded-full bg-slate-950 shadow transition-transform ${
-                      rouletteEnabled ? 'translate-x-6' : 'translate-x-0'
+                      rouletteEnabled ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>
               </div>
 
-              {/* 2-2: Toggleable Secret Mission Cards ON/OFF */}
-              <div className="flex items-center justify-between rounded-2xl border border-amber-500/35 bg-[#181f33] px-4 py-3">
-                <div>
-                  <div className="text-sm font-black text-amber-200">🎯 구단별 비밀 미션 카드</div>
-                  <div className="text-xs font-medium text-slate-400">
-                    구단마다 히든 목표를 부여해 달성 시 음방 보너스(+300~380점)를 지급합니다.
+              {/* 2-2: Toggleable Secret Mission Cards ON/OFF (fixed w-11 shrink-0 switch!) */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-[#181f33] px-3.5 py-2.5 sm:px-4 sm:py-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-amber-200 sm:text-sm">🎯 구단별 비밀 미션 카드</div>
+                  <div className="break-keep text-[10.5px] font-medium text-slate-400 sm:text-xs">
+                    히든 목표 달성 시 음방 보너스(+300~380점)를 지급합니다.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMissionsEnabled((v) => !v)}
-                  className={`relative h-7 w-13 shrink-0 rounded-full px-1 transition ${
+                  className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
                     missionsEnabled ? 'bg-amber-400' : 'bg-slate-700'
                   }`}
                 >
                   <span
                     className={`block h-5 w-5 rounded-full bg-slate-950 shadow transition-transform ${
-                      missionsEnabled ? 'translate-x-6' : 'translate-x-0'
+                      missionsEnabled ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
+                </button>
+              </div>
+
+              {/* Mobile Quick Next Button to Club Tab or Launch directly */}
+              <div className="flex gap-2 pt-1 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setStep3MobileTab('club')}
+                  className="flex-1 rounded-xl border border-pink-400/60 bg-pink-500/15 py-2.5 text-xs font-black text-pink-200"
+                >
+                  🏢 내 구단 변경 ({clubAgency})
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    creatingRoom ||
+                    eligibleCount < (playType === 'local' ? teamCount : 2) * rounds
+                  }
+                  onClick={handleLaunchGame}
+                  className="flex-1 rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 py-2.5 text-xs font-black text-slate-950 shadow disabled:opacity-40"
+                >
+                  🚀 바로 입장하기
                 </button>
               </div>
             </div>
 
             {/* Right: Club Name & 25 Agency SVG Emblems */}
-            <div className="flex flex-col justify-between space-y-5 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-6 lg:col-span-6">
+            <div
+              className={`flex flex-col justify-between space-y-4 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-4 sm:space-y-5 sm:p-6 lg:col-span-6 ${
+                step3MobileTab === 'rules' ? 'hidden lg:flex' : 'flex'
+              }`}
+            >
               <div className="space-y-4">
                 <h2 className="text-sm font-black uppercase tracking-wider text-pink-300">
                   내 구단 & 공식 소속사 엠블럼 선택

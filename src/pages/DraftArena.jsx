@@ -1829,105 +1829,110 @@ export default function DraftArena({
               </div>
             </div>
 
-            {/* Row 2: Horizontal Scrollable Single-Line Filter Strip on Mobile (Zero tall wrapping!) */}
-            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-800 pt-2 sm:flex-wrap sm:gap-2">
-              {/* Mobile Generation Pills inline */}
-              <button
-                type="button"
-                onClick={() => setGenFilter('all')}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-extrabold sm:hidden ${
-                  genFilter === 'all'
-                    ? 'bg-cyan-400 text-slate-950'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                전체({availableIdols.length})
-              </button>
-              {settings.selectedGens.map((g) => (
+            {/* Row 2: Clean Wrapped Filter Strip on Mobile (Zero right-edge clipping!) */}
+            <div className="space-y-1.5 border-t border-slate-800 pt-2 sm:space-y-0">
+              {/* Mobile-only Generation Pills Row (fits 100% inside 390px!) */}
+              <div className="flex flex-wrap items-center gap-1 sm:hidden">
                 <button
-                  key={`m_${g}`}
                   type="button"
-                  onClick={() => setGenFilter(g)}
-                  className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-extrabold sm:hidden ${
-                    genFilter === g
+                  onClick={() => setGenFilter('all')}
+                  className={`rounded-lg px-2 py-1 text-[10.5px] font-extrabold ${
+                    genFilter === 'all'
                       ? 'bg-cyan-400 text-slate-950'
                       : 'bg-slate-800 text-slate-300'
                   }`}
                 >
-                  {g}G
+                  전체({availableIdols.length})
                 </button>
-              ))}
-
-              <select
-                value={agencyFilter}
-                onChange={(e) => setAgencyFilter(e.target.value)}
-                className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-200 outline-none focus:border-cyan-400 sm:px-2.5 sm:text-xs"
-              >
-                <option value="all">🏢 전체 소속사</option>
-                {agencyOptions.map((ag) => (
-                  <option key={ag} value={ag}>
-                    {ag}
-                  </option>
+                {settings.selectedGens.map((g) => (
+                  <button
+                    key={`m_${g}`}
+                    type="button"
+                    onClick={() => setGenFilter(g)}
+                    className={`rounded-lg px-2 py-1 text-[10.5px] font-extrabold ${
+                      genFilter === g
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {g}G
+                  </button>
                 ))}
-              </select>
+              </div>
 
-              <select
-                value={groupFilter}
-                onChange={(e) => setGroupFilter(e.target.value)}
-                className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-200 outline-none focus:border-cyan-400 sm:px-2.5 sm:text-xs"
-              >
-                <option value="all">🎵 전체 그룹 ({groupOptions.length})</option>
-                {groupOptions.map((grp) => (
-                  <option key={grp} value={grp}>
-                    {grp}
-                  </option>
-                ))}
-              </select>
+              {/* Agency / Group / Wishlist / Unpicked Filters (wrapped cleanly inside 390px!) */}
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <select
+                  value={agencyFilter}
+                  onChange={(e) => setAgencyFilter(e.target.value)}
+                  className="min-w-0 max-w-[116px] rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10.5px] font-bold text-slate-200 outline-none focus:border-cyan-400 sm:max-w-none sm:px-2.5 sm:text-xs"
+                >
+                  <option value="all">🏢 소속사</option>
+                  {agencyOptions.map((ag) => (
+                    <option key={ag} value={ag}>
+                      {ag}
+                    </option>
+                  ))}
+                </select>
 
-              <button
-                type="button"
-                onClick={() => setOnlyWishlist((v) => !v)}
-                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
-                  onlyWishlist
-                    ? 'border-amber-300 bg-amber-400 text-slate-950'
-                    : 'border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-                }`}
-              >
-                <Star className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${onlyWishlist ? 'fill-current' : ''}`} />
-                <span>위시 ({activeWishlistIdols.length})</span>
-              </button>
+                <select
+                  value={groupFilter}
+                  onChange={(e) => setGroupFilter(e.target.value)}
+                  className="min-w-0 max-w-[116px] rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10.5px] font-bold text-slate-200 outline-none focus:border-cyan-400 sm:max-w-none sm:px-2.5 sm:text-xs"
+                >
+                  <option value="all">🎵 그룹({groupOptions.length})</option>
+                  {groupOptions.map((grp) => (
+                    <option key={grp} value={grp}>
+                      {grp}
+                    </option>
+                  ))}
+                </select>
 
-              <button
-                type="button"
-                onClick={() => setOnlyUnpickedGroup((v) => !v)}
-                className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
-                  onlyUnpickedGroup
-                    ? 'border-emerald-300 bg-emerald-400 text-slate-950'
-                    : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
-                }`}
-              >
-                🆕 0명 그룹만
-              </button>
-
-              {(agencyFilter !== 'all' ||
-                groupFilter !== 'all' ||
-                onlyWishlist ||
-                onlyUnpickedGroup ||
-                search) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setAgencyFilter('all');
-                    setGroupFilter('all');
-                    setOnlyWishlist(false);
-                    setOnlyUnpickedGroup(false);
-                    setSearch('');
-                  }}
-                  className="shrink-0 whitespace-nowrap text-[11px] font-bold text-slate-400 underline hover:text-white"
+                  onClick={() => setOnlyWishlist((v) => !v)}
+                  className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+                    onlyWishlist
+                      ? 'border-amber-300 bg-amber-400 text-slate-950'
+                      : 'border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                  }`}
                 >
-                  초기화
+                  <Star className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${onlyWishlist ? 'fill-current' : ''}`} />
+                  <span>찜({activeWishlistIdols.length})</span>
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyUnpickedGroup((v) => !v)}
+                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-1 text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+                    onlyUnpickedGroup
+                      ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                      : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  🆕 0명
+                </button>
+
+                {(agencyFilter !== 'all' ||
+                  groupFilter !== 'all' ||
+                  onlyWishlist ||
+                  onlyUnpickedGroup ||
+                  search) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgencyFilter('all');
+                      setGroupFilter('all');
+                      setOnlyWishlist(false);
+                      setOnlyUnpickedGroup(false);
+                      setSearch('');
+                    }}
+                    className="shrink-0 whitespace-nowrap text-[10.5px] font-bold text-slate-400 underline hover:text-white sm:text-[11px]"
+                  >
+                    초기화
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

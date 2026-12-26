@@ -1551,7 +1551,8 @@ export default function MusicShowStage({
 
                 {/* LIVE STAGE RANDOM BONUS ROW ("무대 뽕맛 보너스!") */}
                 <div className="sticky left-0 z-10 flex items-center justify-between gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-2 py-1.5 text-[10px] font-black text-slate-950 shadow sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs">
-                  <span className="truncate">⚡ 무대 보너스</span>
+                  <span className="whitespace-nowrap sm:hidden">⚡ 보너스</span>
+                  <span className="hidden truncate sm:inline">⚡ 무대 보너스</span>
                   <span className="shrink-0 rounded bg-black/20 px-1 py-0.5 text-[9px] text-slate-950">
                     운빨
                   </span>
@@ -1579,7 +1580,8 @@ export default function MusicShowStage({
                 {displayedResult.entries.some((e) => (e.missionBonus || 0) > 0) && (
                   <>
                     <div className="sticky left-0 z-10 flex items-center justify-between gap-1 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-2 py-1.5 text-[10px] font-black text-white shadow sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs">
-                      <span className="truncate">🎯 비밀 미션</span>
+                      <span className="whitespace-nowrap sm:hidden">🎯 미션</span>
+                      <span className="hidden truncate sm:inline">🎯 비밀 미션</span>
                       <span className="shrink-0 rounded bg-black/25 px-1 py-0.5 text-[9px] text-white">
                         달성
                       </span>

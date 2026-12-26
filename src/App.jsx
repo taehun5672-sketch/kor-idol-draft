@@ -567,21 +567,21 @@ export default function App() {
 
   return (
     <div className="stage-bg-pattern min-h-screen text-slate-100">
-      {/* Top Global Bar — Zero vertical text wrap on mobile */}
+      {/* Top Global Bar — Zero overflow & zero truncation on mobile (390px) */}
       <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#0b0e17]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5">
+        <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-1.5 px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
           <button
             type="button"
             onClick={handleExitToLobby}
-            className="flex min-w-0 shrink items-center gap-2 text-left transition hover:opacity-90 sm:gap-2.5"
+            className="flex shrink-0 items-center gap-1.5 text-left transition hover:opacity-90 sm:gap-2.5"
           >
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-pink-500 text-[10px] font-black text-slate-950 shadow sm:h-8 sm:w-8 sm:rounded-xl sm:text-xs">
               KOR
             </div>
-            <div className="min-w-0">
-              <div className="truncate whitespace-nowrap text-xs font-black leading-none tracking-wide text-white sm:text-sm">
-                IDOL DRAFT
-                <span className="hidden sm:inline"> ARENA</span>
+            <div>
+              <div className="whitespace-nowrap text-xs font-black leading-none tracking-wide text-white sm:text-sm">
+                <span className="sm:hidden">KOR DRAFT</span>
+                <span className="hidden sm:inline">IDOL DRAFT ARENA</span>
               </div>
               <div className="mt-0.5 hidden text-[10px] font-extrabold tracking-[0.14em] text-cyan-300 sm:block">
                 KOR 2026 · OFFICIAL DRAFT GAME
@@ -589,8 +589,8 @@ export default function App() {
             </div>
           </button>
 
-          {/* Right Header Controls — All whitespace-nowrap */}
-          <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto sm:shrink-0 sm:gap-2">
+          {/* Right Header Controls — Fits cleanly inside 390px on mobile! */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Live Sync Pill */}
             <div className="hidden items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#121727] px-2.5 py-1 text-[11px] font-bold text-slate-300 md:flex">
               <span
@@ -623,7 +623,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openGuide('tutorial')}
-              className="relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/55 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-black text-amber-200 transition hover:border-amber-300 hover:bg-amber-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
+              className="relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/55 bg-amber-500/15 px-2 py-1.5 text-[11px] font-black text-amber-200 transition hover:border-amber-300 hover:bg-amber-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-300" />
               <span className="sm:hidden">가이드</span>
@@ -637,20 +637,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowDexModal(true)}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-pink-400/50 bg-pink-500/15 px-2.5 py-1.5 text-[11px] font-black text-pink-200 transition hover:border-pink-300 hover:bg-pink-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-pink-400/50 bg-pink-500/15 px-2 py-1.5 text-[11px] font-black text-pink-200 transition hover:border-pink-300 hover:bg-pink-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
             >
               <BookMarked className="h-3.5 w-3.5 shrink-0 text-pink-300" />
               <span className="sm:hidden">도감</span>
               <span className="hidden sm:inline">걸그룹 도감</span>
             </button>
 
-            {/* Strictly hidden in ?play=1 locked mode */}
+            {/* Desktop Admin Controls (strictly hidden in ?play=1 locked mode) */}
             {showAdminControls && (
-              <>
+              <div className="hidden items-center gap-1.5 sm:flex sm:gap-2">
                 <button
                   type="button"
                   onClick={() => handleAdminQuickJump('battle')}
-                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-fuchsia-400/60 bg-fuchsia-500/20 px-2 py-1.5 text-[11px] font-black text-fuchsia-200 transition hover:bg-fuchsia-500/30 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-fuchsia-400/60 bg-fuchsia-500/20 px-2.5 py-1.5 text-xs font-black text-fuchsia-200 transition hover:bg-fuchsia-500/30"
                   title="관리자 테스트: 4대 음방 배틀 바로가기"
                 >
                   <Tv className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
@@ -661,7 +661,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleAdminQuickJump('awards')}
-                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2 py-1.5 text-[11px] font-black text-amber-200 transition hover:bg-amber-500/30 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-xs font-black text-amber-200 transition hover:bg-amber-500/30"
                   title="관리자 테스트: 공식 시상식 바로가기"
                 >
                   <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
@@ -672,7 +672,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPlayerPreview(true)}
-                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#151d33] px-2 py-1.5 text-[11px] font-extrabold text-slate-200 transition hover:border-cyan-400 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#151d33] px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:border-cyan-400 hover:text-white"
                   title="플레이어용 미리보기"
                 >
                   <Eye className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
@@ -682,13 +682,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowAdminModal(true)}
-                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/20 px-2.5 py-1.5 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/30 sm:gap-1.5 sm:px-3 sm:text-xs"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/20 px-3 py-1.5 text-xs font-black text-cyan-200 transition hover:bg-cyan-500/30"
                 >
                   <Camera className="h-3.5 w-3.5 shrink-0" />
-                  <span className="sm:hidden">관리</span>
-                  <span className="hidden sm:inline">관리 & 배포</span>
+                  <span>관리 & 배포</span>
                 </button>
-              </>
+              </div>
             )}
 
             {/* Admin preview return button */}
@@ -696,7 +695,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPlayerPreview(false)}
-                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 sm:px-3 sm:text-xs"
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 sm:px-3 sm:text-xs"
               >
                 <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                 <span className="sm:hidden">복귀</span>
@@ -712,6 +711,44 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Mobile-Only Compact Admin Quick Bar (zero overflow, 100% hidden in ?play=1!) */}
+        {showAdminControls && (
+          <div className="grid grid-cols-4 gap-1.5 border-t border-slate-800/80 bg-[#0d1221]/95 px-2.5 py-1.5 sm:hidden">
+            <button
+              type="button"
+              onClick={() => handleAdminQuickJump('battle')}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/15 py-1 text-[10px] font-black text-fuchsia-200"
+            >
+              <Tv className="h-3 w-3 shrink-0 text-fuchsia-300" />
+              <span>음방 테스트</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAdminQuickJump('awards')}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-amber-400/50 bg-amber-500/15 py-1 text-[10px] font-black text-amber-200"
+            >
+              <Trophy className="h-3 w-3 shrink-0 text-amber-300" />
+              <span>시상식</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlayerPreview(true)}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 bg-[#151d33] py-1 text-[10px] font-extrabold text-slate-200"
+            >
+              <Eye className="h-3 w-3 shrink-0 text-cyan-300" />
+              <span>미리보기</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdminModal(true)}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/50 bg-cyan-500/15 py-1 text-[10px] font-black text-cyan-200"
+            >
+              <Camera className="h-3 w-3 shrink-0" />
+              <span>관리·배포</span>
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main Content Router (Extra bottom safe-area padding for mobile Safari floating bar!) */}
