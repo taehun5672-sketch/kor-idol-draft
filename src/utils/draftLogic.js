@@ -211,8 +211,8 @@ export function computeAiBidTarget(idol, team, totalRounds) {
   const slotsLeft = Math.max(1, totalRounds - (team.roster?.length || 0));
   const avgPerSlot = (team.budget || 0) / slotsLeft;
 
-  // Base valuation based on OVR relative to 88~96 scale
-  const tierFactor = Math.max(0.45, Math.min(2.35, 0.5 + (idol.ovr - 88) * 0.24));
+  // Base valuation based on realistic OVR scale (72~95)
+  const tierFactor = Math.max(0.35, Math.min(2.5, 0.45 + (idol.ovr - 78) * 0.145));
   const noise = 0.86 + Math.random() * 0.28;
   const rawTarget = Math.round((avgPerSlot * tierFactor * noise) / 10) * 10;
 
@@ -371,11 +371,11 @@ export function computeAwards(
     let detail = '';
     if (draftMode === 'auction') {
       const price = Math.max(10, p.price || 10);
-      score = (idol.ovr - 84) * 14 - price * 0.25;
+      score = (idol.ovr - 70) * 10 - price * 0.28;
       detail = `OVR ${idol.ovr} · ${price}P 초가성비 낙찰`;
     } else {
       const roundWeight = p.round || Math.floor(idx / Math.max(1, teams.length)) + 1;
-      score = idol.ovr + roundWeight * 1.45;
+      score = idol.ovr + roundWeight * 1.9;
       detail = `${roundWeight}R 지명 · OVR ${idol.ovr} 스틸 픽`;
     }
     if (score > bestValueScore) {
@@ -567,52 +567,52 @@ export function computeTeamSynergies(rosterIds = []) {
     });
   }
 
-  // 4) Vocal Powerhouse (2+ members with vocal >= 95)
-  const vocalAces = members.filter((m) => m.stats.vocal >= 95).length;
+  // 4) Vocal Powerhouse (2+ members with vocal >= 92)
+  const vocalAces = members.filter((m) => m.stats.vocal >= 92).length;
   if (vocalAces >= 2) {
     active.push({
       id: 'vocal_duo',
       icon: '🎤',
       title: '화음 폭격기',
-      desc: `보컬 95+ 에이스 ${vocalAces}인`,
+      desc: `보컬 92+ 에이스 ${vocalAces}인`,
       bonus: 1.2
     });
   } else if (vocalAces === 1) {
-    near.push('보컬 95+ 1명 더 영입 시 화음 폭격기 (+1.2)');
+    near.push('보컬 92+ 1명 더 영입 시 화음 폭격기 (+1.2)');
   }
 
-  // 5) Knife-Like Dance Avengers (2+ members with dance >= 95)
-  const danceAces = members.filter((m) => m.stats.dance >= 95).length;
+  // 5) Knife-Like Dance Avengers (2+ members with dance >= 92)
+  const danceAces = members.filter((m) => m.stats.dance >= 92).length;
   if (danceAces >= 2) {
     active.push({
       id: 'dance_duo',
       icon: '⚡',
       title: '칼군무 어벤져스',
-      desc: `댄스 95+ 에이스 ${danceAces}인`,
+      desc: `댄스 92+ 에이스 ${danceAces}인`,
       bonus: 1.2
     });
   }
 
-  // 6) Visual Shock (2+ members with visual >= 97)
-  const visualAces = members.filter((m) => m.stats.visual >= 97).length;
+  // 6) Visual Shock (2+ members with visual >= 95)
+  const visualAces = members.filter((m) => m.stats.visual >= 95).length;
   if (visualAces >= 2) {
     active.push({
       id: 'visual_shock',
       icon: '👑',
       title: '비주얼 쇼크',
-      desc: `비주얼 97+ 센터급 ${visualAces}인`,
+      desc: `비주얼 95+ 센터급 ${visualAces}인`,
       bonus: 1.2
     });
   }
 
-  // 7) Variety Squad (2+ members with variety >= 95)
-  const varAces = members.filter((m) => m.stats.variety >= 95).length;
+  // 7) Variety Squad (2+ members with variety >= 92)
+  const varAces = members.filter((m) => m.stats.variety >= 92).length;
   if (varAces >= 2) {
     active.push({
       id: 'variety_squad',
       icon: '✨',
       title: '예능 치트키단',
-      desc: `예능 95+ 멤버 ${varAces}인`,
+      desc: `예능 92+ 멤버 ${varAces}인`,
       bonus: 1.0
     });
   }
@@ -664,12 +664,12 @@ export function evaluateGroupBranding(groupName = '', conceptId = 'highteen', te
   let bonus = 0;
   const reasons = [];
 
-  // 1) Roster-to-Concept Fit (+0.4 ~ +1.1)
+  // 1) Roster-to-Concept Fit (+0.4 ~ +1.1) calibrated to realistic 72..95 stat scale
   const fitAvg = (stats[concept.primaryStat] * 0.65 + stats[concept.secondaryStat] * 0.35);
-  if (fitAvg >= 94) {
+  if (fitAvg >= 88.5) {
     bonus += 1.1;
     reasons.push(`로스터-콘셉트 최상 매칭 (+1.1)`);
-  } else if (fitAvg >= 91.5) {
+  } else if (fitAvg >= 83.5) {
     bonus += 0.8;
     reasons.push(`로스터-콘셉트 우수 매칭 (+0.8)`);
   } else {
@@ -853,9 +853,27 @@ export const SCORE_CATEGORIES = [
   { key: 'vote', label: '투표(사전/실시간)' }
 ];
 
+// Real K-POP market reference sets for authentic Korean music show differentiation!
+const DIGITAL_CHART_MONSTERS = new Set([
+  '아이브', '뉴진스', '에스파', '(여자)아이들', '블랙핑크', '소녀시대',
+  '트와이스', '레드벨벳', '마마무', '아일릿', '르세라핌', 'QWER',
+  '오마이걸', '여자친구', '씨스타', '원더걸스', '2NE1', '티아라', '피프티피프티'
+]);
+
+const GLOBAL_SNS_QUEENS = new Set([
+  '블랙핑크', '베이비몬스터', '에스파', '르세라핌', '뉴진스', '아이브',
+  '트와이스', '있지', '아일릿', '키스오브라이프', '미야오', '엔믹스', '(여자)아이들'
+]);
+
+const BIG_ALBUM_AGENCIES = new Set([
+  'SM', 'JYP', 'YG', '스타쉽', '어도어', '쏘스뮤직', '빌리프랩', '큐브', '더블랙'
+]);
+
 /**
- * Deterministic Music Show Simulation (100% stat + synergy + group name + concept + votes driven!)
- * NO Math.random() — every point reflects roster strength, balance, synergies, debut name & concept fit.
+ * Realistic Korean Music Show Scoring Engine (100% Deterministic — NO Math.random()!)
+ * Models real KBS/MBC/SBS/Mnet relative 1st-place normalization & exponential chart curves:
+ * - Category #1 earns near-max points (like real Inkigayo/Music Bank), while trailing teams
+ *   drop sharply based on actual stat, synergy, agency, generation, group name, concept & vote gaps!
  */
 export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, votes = {}) {
   const show = MUSIC_SHOWS.find((s) => s.id === showId) || MUSIC_SHOWS[2];
@@ -865,96 +883,125 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
   });
   const totalCastVotes = Object.values(voteTallies).reduce((a, b) => a + b, 0);
 
-  const rawList = teams.map((team) => {
+  // Step 1: Compute authentic raw category power for every team
+  const teamRaw = teams.map((team) => {
     const tStats = computeTeamStats(team.roster || []);
     const syn = computeTeamSynergies(team.roster || []);
     const brand = brandingMap[team.id] || { groupName: team.name, conceptId: 'highteen' };
     const brandEval = evaluateGroupBranding(brand.groupName, brand.conceptId, tStats);
     const members = (team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+    const n = Math.max(1, members.length);
 
-    // Concept × Show broadcast affinity multiplier (e.g. GirlCrush shines on Mnet/Inkigayo, VocalDiva on MusicBank)
-    const affinity = show.conceptAffinity?.[brand.conceptId] || 1.0;
+    const conceptId = brand.conceptId || 'highteen';
+    const affinity = show.conceptAffinity?.[conceptId] || 1.0;
+    // Additive show-concept fit bonus (-0.4 to +2.4 pts) so concept matters clearly without dwarfing real member stats!
+    const affinityBonus = (affinity - 1) * 40;
 
-    // Group Name specific polish factor (length 2..14, distinct memorable name, keyword match)
+    // Real K-POP market roster shares (0..1)
+    const digitalQueenRatio =
+      members.filter((m) => DIGITAL_CHART_MONSTERS.has(m.group)).length / n;
+    const snsQueenRatio = members.filter((m) => GLOBAL_SNS_QUEENS.has(m.group)).length / n;
+    const bigAgencyRatio = members.filter((m) => BIG_ALBUM_AGENCIES.has(m.agency)).length / n;
+    const avgGen = members.reduce((s, m) => s + (m.gen || 4), 0) / n;
+    const maxAceOvr = Math.max(...members.map((m) => m.ovr), 85);
+
+    // Concept category strengths (makes choosing the right concept matter hugely!)
+    const conceptDigital =
+      conceptId === 'highteen' ? 2.4 : conceptId === 'vocaldiva' ? 2.8 : conceptId === 'kitschpop' ? 1.1 : 0.4;
+    const conceptAlbum =
+      conceptId === 'girlcrush' ? 2.5 : conceptId === 'highteen' ? 1.6 : conceptId === 'vocaldiva' ? 1.2 : 0.8;
+    const conceptSns =
+      conceptId === 'girlcrush' ? 3.2 : conceptId === 'kitschpop' ? 2.7 : conceptId === 'highteen' ? 1.5 : 0.3;
+    const conceptBroadcast =
+      conceptId === 'kitschpop' ? 3.0 : conceptId === 'vocaldiva' ? 2.1 : conceptId === 'highteen' ? 1.8 : 0.6;
+
+    // Group Name quality & branding chemistry impact
     const cleanName = (brand.groupName || '').trim();
-    const nameFactor =
+    const nameImpact =
       cleanName.length >= 2
-        ? Math.min(2.2, brandEval.bonus * 0.85 + (cleanName.length <= 12 ? 0.35 : 0.15))
+        ? brandEval.bonus * 1.45 + (cleanName.length <= 12 ? 0.55 : 0.15)
+        : -1.5;
+
+    // Roster balance (low stat stdDev = stronger live broadcast & public trust)
+    const balanceScore = Math.max(-1.0, 2.2 - tStats.stdDev * 0.42);
+
+    // Generation market reality: 2~3G legacy public digital power vs 4~5G physical album & SNS shorts power
+    const genDigital = avgGen <= 3.2 ? 2.6 : avgGen <= 4.0 ? 1.4 : 0.4;
+    const genAlbum = avgGen >= 4.0 ? 2.5 : avgGen >= 3.3 ? 1.2 : 0.3;
+    const genSns = avgGen >= 4.1 ? 2.9 : avgGen >= 3.5 ? 1.5 : 0.3;
+
+    // Show-specific emphasis boosts so 4 music shows genuinely produce different winners!
+    const showDigitalBoost = show.id === 'musiccore' ? 1.2 : show.id === 'musicbank' ? 0.9 : 0;
+    const showAlbumBoost = show.id === 'mcountdown' ? 1.6 : 0;
+    const showSnsBoost = show.id === 'inkigayo' ? 1.7 : show.id === 'mcountdown' ? 1.1 : 0;
+    const showBroadcastBoost = show.id === 'musicbank' ? 1.9 : 0;
+
+    // 1) 음원 (Digital)
+    const digitalRaw =
+      tStats.stats.vocal * 0.48 +
+      tStats.ovr * 0.36 +
+      tStats.stats.visual * 0.16 +
+      digitalQueenRatio * 3.6 +
+      genDigital +
+      conceptDigital +
+      nameImpact * 1.25 +
+      balanceScore * 0.7 +
+      showDigitalBoost +
+      affinityBonus;
+
+    // 2) 음반 (Physical Album / 초동 화력)
+    const albumRaw =
+      tStats.stats.visual * 0.42 +
+      maxAceOvr * 0.32 +
+      tStats.ovr * 0.26 +
+      bigAgencyRatio * 3.8 +
+      syn.totalBonus * 2.1 +
+      genAlbum +
+      conceptAlbum +
+      brandEval.bonus * 1.1 +
+      showAlbumBoost +
+      affinityBonus * 0.8;
+
+    // 3) 동영상/SNS (YouTube MV · Fancam · TikTok/Shorts)
+    const snsRaw =
+      tStats.stats.dance * 0.36 +
+      tStats.stats.perf * 0.36 +
+      tStats.stats.visual * 0.28 +
+      snsQueenRatio * 3.8 +
+      genSns +
+      conceptSns +
+      nameImpact * 1.45 +
+      showSnsBoost +
+      affinityBonus;
+
+    // 4) 방송 (Broadcast: Variety + Live Vocal + Team Chemistry + Balance)
+    const broadcastRaw =
+      tStats.stats.variety * 0.56 +
+      tStats.stats.vocal * 0.24 +
+      tStats.stats.perf * 0.2 +
+      syn.totalBonus * 1.85 +
+      balanceScore * 1.35 +
+      conceptBroadcast +
+      showBroadcastBoost +
+      affinityBonus;
+
+    // 5) 투표 (사전/실시간: User Championship Votes + Visual/Variety Fandom + Branding)
+    const teamVotes = voteTallies[team.id] || 0;
+    const voteShareBoost =
+      totalCastVotes > 0
+        ? (teamVotes / totalCastVotes) * 9.5 - (teamVotes === 0 ? 2.2 : 0)
         : 0;
+    const voteRaw =
+      tStats.stats.visual * 0.44 +
+      tStats.stats.variety * 0.34 +
+      maxAceOvr * 0.22 +
+      bigAgencyRatio * 1.8 +
+      brandEval.bonus * 1.6 +
+      syn.totalBonus * 1.1 +
+      voteShareBoost +
+      affinityBonus * 0.75;
 
-    // Roster generation spread bonus (2nd/3rd gen public recognition vs 4th/5th gen SNS viral power)
-    const avgGen = members.length
-      ? members.reduce((s, m) => s + (m.gen || 4), 0) / members.length
-      : 4;
-    const legacyDigitalBoost = avgGen <= 3.3 ? 1.1 : avgGen <= 4.0 ? 0.6 : 0.2;
-    const trendSnsBoost = avgGen >= 4.2 ? 1.2 : avgGen >= 3.6 ? 0.7 : 0.25;
-
-    // Balance bonus (low stdDev rewards well-rounded teams on broadcast & digital)
-    const balanceBonus = Math.max(0, 1.4 - tStats.stdDev * 0.25);
-
-    // Smooth non-saturating scale across 78..112 so even 95+ OVR super-teams get distinct, realistic scores!
-    const norm = (val) => Math.max(0.22, Math.min(0.992, (val - 78) / 34));
-
-    // 1) 음원 (Digital): Vocal + OVR + Group Name Catchiness + Legacy Appeal + Concept Affinity
-    const digitalPower =
-      (tStats.stats.vocal * 0.42 +
-        tStats.ovr * 0.43 +
-        tStats.stats.visual * 0.15 +
-        nameFactor * 1.45 +
-        legacyDigitalBoost * 1.2 +
-        balanceBonus * 0.8) *
-      affinity;
-
-    // 2) 음반 (Album): Visual + Core Fandom (OVR) + Agency/Group Synergies + Concept Fit
-    const albumPower =
-      (tStats.stats.visual * 0.44 +
-        tStats.ovr * 0.36 +
-        tStats.stats.perf * 0.2 +
-        syn.totalBonus * 1.6 +
-        brandEval.bonus * 1.15) *
-      affinity;
-
-    // 3) 동영상/SNS: Dance + Performance + Visual + 4th/5th Gen Viral + Group Name Impact
-    const snsPower =
-      (tStats.stats.dance * 0.34 +
-        tStats.stats.perf * 0.34 +
-        tStats.stats.visual * 0.32 +
-        trendSnsBoost * 1.35 +
-        nameFactor * 1.65) *
-      affinity;
-
-    // 4) 방송 (Broadcast): Variety + Performance + Vocal Live + Team Synergies + Balance
-    const broadcastPower =
-      (tStats.stats.variety * 0.48 +
-        tStats.stats.perf * 0.27 +
-        tStats.stats.vocal * 0.25 +
-        syn.totalBonus * 1.25 +
-        balanceBonus * 1.15) *
-      affinity;
-
-    // 5) 투표(사전/실시간): Visual + Variety + Group Branding + Real User Championship Votes!
-    const voteShareBonus =
-      totalCastVotes > 0 ? ((voteTallies[team.id] || 0) / totalCastVotes) * 6.5 : 0;
-    const votePower =
-      (tStats.stats.visual * 0.45 +
-        tStats.stats.variety * 0.35 +
-        tStats.ovr * 0.2 +
-        brandEval.bonus * 1.45 +
-        syn.totalBonus * 0.8 +
-        voteShareBonus) *
-      affinity;
-
-    const scores = {
-      digital: Math.round(show.weights.digital * 100 * norm(digitalPower)),
-      album: Math.round(show.weights.album * 100 * norm(albumPower)),
-      sns: Math.round(show.weights.sns * 100 * norm(snsPower)),
-      broadcast: Math.round(show.weights.broadcast * 100 * norm(broadcastPower)),
-      vote: Math.round(show.weights.vote * 100 * norm(votePower))
-    };
-
-    const total = scores.digital + scores.album + scores.sns + scores.broadcast + scores.vote;
-
-    // Stage Center / MVP idol (highest visual + ovr blend)
+    // Stage Center / MVP idol
     const mvp =
       [...members].sort(
         (a, b) =>
@@ -964,22 +1011,171 @@ export function simulateSingleMusicShow(showId, teams = [], brandingMap = {}, vo
     return {
       team,
       displayName: cleanName || team.name,
-      conceptId: brand.conceptId || 'highteen',
+      conceptId,
       conceptLabel: brandEval.concept.label,
       brandBonus: brandEval.bonus,
       synergyBonus: syn.totalBonus,
       affinityPct: Math.round((affinity - 1) * 100),
-      scores,
-      total,
+      raw: {
+        digital: digitalRaw,
+        album: albumRaw,
+        sns: snsRaw,
+        broadcast: broadcastRaw,
+        vote: voteRaw
+      },
       mvp
     };
   });
 
-  rawList.sort((a, b) => b.total - a.total);
+  // Step 2: Realistic Korean Broadcast Relative 1st-Place Normalization + Sharp Decay Curves!
+  const categorySteepness = {
+    digital: 0.145, // 음원: clear 1,000~2,500pt gaps between digital monsters & non-digital teams
+    album: 0.235, // 음반: steep 초동 fandom gap (like real 1,000 vs 240 vs 85!)
+    sns: 0.195, // 동영상/SNS: sharp viral MV/fancam spread (like real 2,000 vs 780!)
+    broadcast: 0.215, // 방송: strong variety/live broadcast differentiation
+    vote: 0.205 // 투표: big real-time fan vote swing
+  };
+
+  const bestRaw = {};
+  SCORE_CATEGORIES.forEach(({ key }) => {
+    bestRaw[key] = Math.max(...teamRaw.map((t) => t.raw[key]), 1);
+  });
+
+  const entries = teamRaw.map((item) => {
+    const scores = {};
+    SCORE_CATEGORIES.forEach(({ key }) => {
+      const maxPts = show.weights[key] * 100;
+      const topVal = bestRaw[key];
+      const gap = Math.max(0, topVal - item.raw[key]);
+
+      // Top team earns 78%..99% of category max depending on absolute strength (realistic 82..105 scale)
+      const topFill = Math.max(0.74, Math.min(0.992, 0.78 + (topVal - 88) * 0.014));
+      // Exponential chart decay creates authentic, decisive separation between ranks!
+      const decay = Math.exp(-gap * (categorySteepness[key] || 0.18));
+      const finalRatio = Math.max(0.04, topFill * decay);
+
+      scores[key] = Math.round(maxPts * finalRatio);
+    });
+
+    const total = scores.digital + scores.album + scores.sns + scores.broadcast + scores.vote;
+
+    return {
+      team: item.team,
+      displayName: item.displayName,
+      conceptId: item.conceptId,
+      conceptLabel: item.conceptLabel,
+      brandBonus: item.brandBonus,
+      synergyBonus: item.synergyBonus,
+      affinityPct: item.affinityPct,
+      scores,
+      total,
+      mvp: item.mvp
+    };
+  });
+
+  entries.sort((a, b) => b.total - a.total);
+
+  // Compute per-category #1 score so UI can highlight who won each category!
+  const categoryMaxScores = {};
+  SCORE_CATEGORIES.forEach(({ key }) => {
+    categoryMaxScores[key] = Math.max(...entries.map((e) => e.scores[key]), 0);
+  });
+
   return {
     show,
-    winner: rawList[0] || null,
-    entries: rawList
+    winner: entries[0] || null,
+    entries,
+    categoryMaxScores
+  };
+}
+
+/**
+ * Evaluate a 1:1 Post-Draft Trade Proposal from the Target Club's (teamB) perspective!
+ * Used by AI clubs to realistically ACCEPT fair/beneficial trades and REJECT losing ones.
+ */
+export function evaluateTradeOffer(teamA, memberAId, teamB, memberBId) {
+  const memberA = IDOL_MAP[memberAId]; // Incoming to teamB
+  const memberB = IDOL_MAP[memberBId]; // Outgoing from teamB
+  if (!teamA || !teamB || !memberA || !memberB) {
+    return {
+      accepted: false,
+      netScore: -99,
+      ovrDiff: 0,
+      effGain: 0,
+      verdictLabel: '제안 오류',
+      aiQuote: '유효하지 않은 트레이드 제안입니다.'
+    };
+  }
+
+  const rosterB = teamB.roster || [];
+  const nextRosterB = rosterB.map((id) => (id === memberBId ? memberAId : id));
+
+  const beforeStats = computeTeamStats(rosterB);
+  const afterStats = computeTeamStats(nextRosterB);
+  const beforeSyn = computeTeamSynergies(rosterB);
+  const afterSyn = computeTeamSynergies(nextRosterB);
+
+  const ovrDiff = memberA.ovr - memberB.ovr;
+  const beforeEff = beforeStats.ovr + beforeSyn.totalBonus;
+  const afterEff = afterStats.ovr + afterSyn.totalBonus;
+  const effGain = +(afterEff - beforeEff).toFixed(2);
+  const synGain = +(afterSyn.totalBonus - beforeSyn.totalBonus).toFixed(1);
+
+  // Weakest stat need check for teamB
+  const sortedStatsB = [...STAT_META].sort(
+    (a, b) => (beforeStats.stats[a.key] || 0) - (beforeStats.stats[b.key] || 0)
+  );
+  const weakestKey = sortedStatsB[0]?.key || 'vocal';
+  const weakestLabel = sortedStatsB[0]?.label || '전력';
+  const needDelta = (memberA.stats[weakestKey] || 0) - (memberB.stats[weakestKey] || 0);
+  const needBonus = needDelta >= 4 ? 0.9 : needDelta >= 2 ? 0.45 : needDelta <= -4 ? -0.75 : 0;
+
+  // Franchise Ace protection: AI is strongly reluctant to trade away its #1 highest-OVR ace for a downgrade
+  const teamBMembers = rosterB.map((id) => IDOL_MAP[id]).filter(Boolean);
+  const maxOvrB = Math.max(...teamBMembers.map((m) => m.ovr), 0);
+  const isAceOutgoing = memberB.ovr >= maxOvrB && memberB.ovr >= 88;
+  const acePenalty = isAceOutgoing && ovrDiff < 0 ? -1.9 : 0;
+
+  const netScore = +(ovrDiff * 0.55 + effGain * 1.15 + needBonus + acePenalty).toFixed(2);
+
+  // AI accepts if trade is roughly fair or beneficial, and not a clear Ace downgrade without huge synergy gain
+  const accepted = netScore >= -0.45 && !(isAceOutgoing && ovrDiff <= -1 && synGain < 1.0);
+
+  let aiQuote = '';
+  let verdictLabel = '';
+
+  if (accepted) {
+    verdictLabel = '수락 유력';
+    if (synGain >= 0.8) {
+      aiQuote = `🤝 [${teamB.name}] 수락: "${memberA.name} 합류로 팀 시너지가 +${synGain} 올라가네요! 좋은 거래입니다."`;
+    } else if (needDelta >= 3) {
+      aiQuote = `🤝 [${teamB.name}] 수락: "부족했던 ${weakestLabel} 전력 보강에 딱 맞아요! 트레이드 성사!"`;
+    } else if (ovrDiff > 0) {
+      aiQuote = `🤝 [${teamB.name}] 수락: "${memberA.name}(OVR ${memberA.ovr}) 영입 제안이라면 기꺼이 수락하겠습니다!"`;
+    } else {
+      aiQuote = `🤝 [${teamB.name}] 수락: "서로 윈윈할 수 있는 공정한 1:1 트레이드네요. 수락합니다!"`;
+    }
+  } else {
+    verdictLabel = '거절 유력';
+    if (isAceOutgoing && ovrDiff < 0) {
+      aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "${memberB.name}(OVR ${memberB.ovr})는 우리 구단 핵심 에이스입니다! 더 높은 가치의 멤버를 제안해 주세요."`;
+    } else if (synGain <= -0.8) {
+      aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "${memberB.name}를 보내면 우리 팀 시너지(${synGain})가 깨져서 손해가 큽니다."`;
+    } else if (ovrDiff <= -2) {
+      aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "OVR 격차(${ovrDiff})가 커서 받아들이기 어렵습니다. 비슷한 티어로 다시 제안해 주세요."`;
+    } else {
+      aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "구단 분석 결과 전력 손실(가치 ${netScore})이 예상되어 제안을 정중히 거절합니다."`;
+    }
+  }
+
+  return {
+    accepted,
+    netScore,
+    ovrDiff,
+    effGain,
+    synGain,
+    verdictLabel,
+    aiQuote
   };
 }
 

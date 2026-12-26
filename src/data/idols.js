@@ -1,8 +1,136 @@
 /**
  * IDOL DRAFT ARENA (KOR 2026) — 2nd~5th Gen K-POP Girl Group Database (206 Members)
- * Includes full lineups across iconic 2nd~5th gen groups + A2O LITE (5 featured members)
- * Stats: vocal, dance, visual, perf (performance/rap), variety (entertainment/charm)
+ * Realistic K-POP Stat Differentiation Engine:
+ * - Expands compressed ratings into a true 58..99 sports-sim curve based on actual
+ *   group career tier, position specialization, and authentic strengths/weaknesses!
+ * - Stats: vocal, dance, visual, perf (performance/rap), variety (entertainment/charm)
  */
+
+// Real-world K-POP group career & proven impact tier adjustments (keeps rookies & legends clearly distinct!)
+const GROUP_CAREER_OFFSET = {
+  // Tier S+: Iconic mega-hit / legendary girl groups
+  소녀시대: 3,
+  블랙핑크: 0,
+  트와이스: 0,
+  레드벨벳: 0,
+  아이브: 0,
+  에스파: 0,
+  뉴진스: 0,
+  '(여자)아이들': 0,
+  르세라핌: -1,
+  '2NE1': 2,
+  마마무: 0,
+  씨스타: 1,
+  원더걸스: 2,
+  // Tier A: Proven top-tier / powerhouse groups
+  있지: -2,
+  엔믹스: -2,
+  카라: 2,
+  에이핑크: 1,
+  걸스데이: 0,
+  EXID: 0,
+  AOA: 0,
+  티아라: 0,
+  'f(x)': 0,
+  여자친구: 0,
+  오마이걸: 0,
+  베이비몬스터: -3,
+  아일릿: -5,
+  키스오브라이프: -4,
+  프로미스나인: -5,
+  QWER: -4,
+  // Tier B: Rising / established mid-tier groups
+  스테이씨: -5,
+  러블리즈: -3,
+  우주소녀: -4,
+  트리플에스: -7,
+  케플러: -7,
+  피프티피프티: -8,
+  // Tier C: 5th-gen rookies & prospects (sharp in 1 specialty, lower overall career experience!)
+  미야오: -9,
+  하츠투하츠: -11,
+  키키: -11,
+  이즈나: -11,
+  리센느: -13,
+  'A2O LITE': -14
+};
+
+// Real-world K-POP signature overrides for unmistakable authentic strengths & weaknesses
+// [vocal, dance, visual, perf, variety]
+const REAL_TRAIT_TWEAKS = {
+  // Pure Dance Legends vs Vocal realism
+  g3_momo: [64, 99, 88, 94, 86],
+  g2_hyoyeon: [66, 98, 79, 93, 92],
+  g3_lisa: [74, 99, 93, 99, 90],
+  g2_minzy: [82, 98, 75, 94, 79],
+  g4_chaeryeong: [77, 98, 86, 92, 94],
+  g5_iroha: [69, 94, 85, 89, 76],
+  // Pure Vocal Gods vs Dance realism
+  g2_taeyeon: [99, 77, 94, 91, 90],
+  g2_parkbom: [95, 63, 82, 85, 87],
+  g2_solji: [97, 70, 78, 86, 82],
+  g2_eunji: [97, 74, 83, 88, 95],
+  g3_wendy: [98, 80, 86, 89, 91],
+  g4_lily: [97, 77, 81, 89, 90],
+  g3_yeonjung: [95, 72, 77, 84, 81],
+  g3_kei: [94, 73, 84, 82, 82],
+  g4_belle: [95, 76, 85, 88, 86],
+  g3_rose: [96, 82, 94, 92, 87],
+  g4_liz: [94, 74, 92, 85, 88],
+  g5_rami: [96, 78, 82, 88, 79],
+  // Pure Visual / Center Icons vs Vocal/Variety realism
+  g2_sohee: [63, 78, 97, 87, 82],
+  g2_seolhyun: [66, 82, 97, 88, 85],
+  g2_hyeri: [65, 81, 92, 84, 98],
+  g2_yura: [66, 77, 95, 82, 91],
+  g2_dara: [67, 74, 96, 82, 93],
+  g2_yoona: [74, 87, 99, 87, 94],
+  g3_irene: [76, 87, 99, 89, 80],
+  g3_tzuyu: [73, 81, 99, 82, 74],
+  g3_jisoo: [80, 76, 99, 85, 92],
+  g3_mina: [79, 92, 97, 86, 72],
+  g2_krystal: [80, 84, 98, 89, 73],
+  g4_wonyoung: [78, 86, 99, 95, 95],
+  g4_sakura: [71, 84, 96, 89, 94],
+  g4_kazuha: [72, 95, 96, 89, 84],
+  g4_shuhua: [68, 76, 95, 83, 94],
+  g4_miyeon: [91, 72, 99, 84, 94],
+  g4_sullyoon: [91, 83, 99, 87, 82],
+  g4_yuna: [75, 89, 99, 91, 93],
+  g5_wonhee: [76, 74, 95, 80, 88],
+  // Band QWER (Live Band — high charm/stage/vocal, realistically low idol dance!)
+  g5_chodan: [78, 58, 90, 92, 94],
+  g5_magenta: [72, 57, 92, 88, 95],
+  g5_hina: [74, 60, 93, 90, 88],
+  g5_siyeon: [91, 61, 88, 91, 90],
+  // Ultimate All-Rounder Superstars (True 1st-pick Hexagon Icons!)
+  g4_yujin: [92, 92, 96, 95, 98],
+  g4_karina: [88, 95, 99, 97, 94],
+  g4_winter: [95, 91, 97, 94, 91],
+  g3_jennie: [88, 90, 98, 99, 95],
+  g3_seulgi: [91, 98, 91, 96, 87],
+  g3_jihyo: [95, 93, 91, 96, 90],
+  g3_nayeon: [91, 89, 94, 93, 95],
+  g2_hyolyn: [98, 92, 82, 97, 88],
+  g2_sunmi: [81, 89, 94, 97, 89],
+  g4_haewon: [96, 90, 91, 92, 98],
+  g4_hanni: [92, 95, 93, 95, 94],
+  g4_chaewon: [89, 94, 94, 95, 91],
+  g4_soyeon: [85, 88, 82, 99, 90],
+  g3_hwasa: [94, 86, 85, 98, 96],
+  g2_cl: [87, 90, 82, 99, 86],
+  g5_ahyeon: [94, 91, 91, 96, 84]
+};
+
+function calibrateStat(rawVal, rankIdx, groupOffset) {
+  // Expand compressed 79..99 raw scale into a real 56..99 curve!
+  // Anchor: 99 -> 99, 95 -> 92, 90 -> 82, 85 -> 73, 80 -> 64
+  const expanded = 99 - (99 - rawVal) * 1.85;
+  // Preserve each idol's #1 specialty stronger even for rookies, while applying full career gap to weaker stats
+  const tierImpact = rankIdx === 0 ? groupOffset * 0.4 : rankIdx === 1 ? groupOffset * 0.72 : groupOffset;
+  const val = Math.round(expanded + tierImpact);
+  return Math.max(56, Math.min(99, val));
+}
 
 const makeIdol = (
   id,
@@ -11,13 +139,28 @@ const makeIdol = (
   gen,
   song,
   agency,
-  [vocal, dance, visual, perf, variety],
+  rawStats,
   defaultYoutubeId = '',
   hasPrintedName = true,
   songBottom = 42,
   fullBottom = 0,
   photoPos = ''
 ) => {
+  let finalArr;
+  if (REAL_TRAIT_TWEAKS[id]) {
+    finalArr = REAL_TRAIT_TWEAKS[id];
+  } else {
+    const groupOffset = GROUP_CAREER_OFFSET[group] ?? -5;
+    // Rank each idol's 5 stats so their true specialty stays sharp
+    const indexed = rawStats.map((v, idx) => ({ v, idx })).sort((a, b) => b.v - a.v);
+    const rankOf = {};
+    indexed.forEach((item, r) => {
+      rankOf[item.idx] = r;
+    });
+    finalArr = rawStats.map((v, idx) => calibrateStat(v, rankOf[idx], groupOffset));
+  }
+
+  const [vocal, dance, visual, perf, variety] = finalArr;
   const ovr = Math.round((vocal + dance + visual + perf + variety) / 5);
   return {
     id,

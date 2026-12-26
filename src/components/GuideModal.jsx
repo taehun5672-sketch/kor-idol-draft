@@ -140,8 +140,8 @@ const TUTORIAL_STEPS = [
         desc: '시상식 탭 하단에서 최고의 데뷔 팀에 투표(음방 투표 점수에 실시간 반영!)하고, 레이더 차트로 구단 간 5대 스탯을 정밀 비교할 수 있습니다.'
       },
       {
-        label: '사후 1:1 트레이드',
-        desc: '드래프트 종료 후에도 두 구단 간 1:1 멤버 교환이 가능하며, 트레이드 즉시 포스터·팀 OVR·레이더 차트·시상식 결과가 재계산됩니다.'
+        label: '사후 1:1 트레이드 (AI 심사 · 거절)',
+        desc: '트레이드 제안 시 상대 AI 구단이 OVR·시너지·취약 포지션·에이스 가치를 분석해 손해라면 거절합니다! 온라인 멀티에서는 상대 플레이어가 직접 수락·거절할 수 있습니다.'
       }
     ],
     proTip:
@@ -153,10 +153,10 @@ const SYNERGY_GUIDE = [
   { icon: '🏢', name: '소속사 케미 / 패밀리십', cond: '동일 소속사 3명 이상 / 5명 이상', bonus: '+1.4 / +2.2' },
   { icon: '🌈', name: '올제너레이션', cond: '2·3·4·5세대 멤버 전원 1명 이상 보유', bonus: '+2.0' },
   { icon: '💞', name: '원조 그룹 찐케미', cond: '같은 원조 걸그룹 2명 / 3명 이상 동반 합류', bonus: '+1.0 / +1.6' },
-  { icon: '🎤', name: '화음 폭격기', cond: '보컬 95 이상 에이스 2명 이상', bonus: '+1.2' },
-  { icon: '⚡', name: '칼군무 어벤져스', cond: '댄스 95 이상 에이스 2명 이상', bonus: '+1.2' },
-  { icon: '👑', name: '비주얼 쇼크', cond: '비주얼 97 이상 센터급 2명 이상', bonus: '+1.2' },
-  { icon: '✨', name: '예능 치트키단', cond: '예능/매력 95 이상 멤버 2명 이상', bonus: '+1.0' }
+  { icon: '🎤', name: '화음 폭격기', cond: '보컬 92 이상 에이스 2명 이상', bonus: '+1.2' },
+  { icon: '⚡', name: '칼군무 어벤져스', cond: '댄스 92 이상 에이스 2명 이상', bonus: '+1.2' },
+  { icon: '👑', name: '비주얼 쇼크', cond: '비주얼 95 이상 센터급 2명 이상', bonus: '+1.2' },
+  { icon: '✨', name: '예능 치트키단', cond: '예능/매력 92 이상 멤버 2명 이상', bonus: '+1.0' }
 ];
 
 const SHOW_AFFINITY_LABEL = {
@@ -205,17 +205,17 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 bg-[#131b31] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-pink-500 text-slate-950 shadow">
-              <BookOpen className="h-5 w-5" />
+        <div className="flex items-center justify-between gap-2.5 border-b border-slate-700/80 bg-[#131b31] px-4 py-3 sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-pink-500 text-slate-950 shadow sm:h-10 sm:w-10 sm:rounded-2xl">
+              <BookOpen className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
-              <div className="text-[10px] font-black tracking-[0.18em] text-cyan-300">
-                KOR 2026 · OFFICIAL PLAYER GUIDE
+            <div className="min-w-0">
+              <div className="truncate text-[9px] font-black tracking-[0.16em] text-cyan-300 sm:text-[10px]">
+                KOR 2026 · PLAYER GUIDE
               </div>
-              <h2 className="text-lg font-black text-white sm:text-xl">
-                IDOL DRAFT ARENA 튜토리얼 & 공식 가이드
+              <h2 className="truncate text-sm font-black text-white sm:text-xl">
+                튜토리얼 & 공식 가이드
               </h2>
             </div>
           </div>
@@ -224,19 +224,19 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
             type="button"
             onClick={onClose}
             aria-label="가이드 닫기"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-600 bg-slate-800/80 text-slate-300 transition hover:border-pink-400 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-slate-800/80 text-slate-300 transition hover:border-pink-400 hover:text-white sm:h-9 sm:w-9"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 
         {/* Navigation Tabs — Single horizontal strip on mobile */}
-        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto border-b border-slate-800 bg-[#0d1221] px-4 py-2.5 sm:flex-wrap sm:gap-2 sm:px-5 sm:py-3">
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto border-b border-slate-800 bg-[#0d1221] px-3 py-2 sm:flex-wrap sm:gap-2 sm:px-5 sm:py-3">
           {[
-            { id: 'tutorial', label: '🎮 5단계 튜토리얼', icon: Gamepad2 },
-            { id: 'rules', label: '📜 드래프트 룰북', icon: ScrollText },
-            { id: 'formula', label: '✨ 시너지 · 음방 공식', icon: Calculator },
-            { id: 'faq', label: '💡 꿀팁 & FAQ', icon: HelpCircle }
+            { id: 'tutorial', short: '🎮 튜토리얼', label: '🎮 5단계 튜토리얼' },
+            { id: 'rules', short: '📜 룰북', label: '📜 드래프트 룰북' },
+            { id: 'formula', short: '✨ 시너지·공식', label: '✨ 시너지 · 음방 공식' },
+            { id: 'faq', short: '💡 FAQ', label: '💡 꿀팁 & FAQ' }
           ].map((t) => {
             const active = activeTab === t.id;
             return (
@@ -244,36 +244,47 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-black transition sm:px-3.5 sm:py-2 ${
+                className={`shrink-0 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-[11px] font-black transition sm:px-3.5 sm:py-2 sm:text-xs ${
                   active
                     ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_14px_rgba(34,211,238,0.2)]'
                     : 'border-slate-700/80 bg-[#151d33] text-slate-400 hover:border-slate-500 hover:text-slate-200'
                 }`}
               >
-                {t.label}
+                <span className="sm:hidden">{t.short}</span>
+                <span className="hidden sm:inline">{t.label}</span>
               </button>
             );
           })}
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="mobile-scroll flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
           {/* ===============================================================
               TAB 1: 5-STEP INTERACTIVE TUTORIAL WALKTHROUGH
              =============================================================== */}
           {activeTab === 'tutorial' && (
-            <div className="space-y-5">
-              {/* Clickable Stepper Pills */}
-              <div className="grid grid-cols-5 gap-2">
+            <div className="space-y-4 sm:space-y-5">
+              {/* Clickable Stepper Pills — Perfect fit on 375px+ mobile & desktop */}
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                 {TUTORIAL_STEPS.map((s, idx) => {
                   const isCurrent = idx === stepIdx;
                   const isVisited = idx < stepIdx;
+                  const shortTitle =
+                    s.step === 1
+                      ? '세팅'
+                      : s.step === 2
+                        ? '드래프트'
+                        : s.step === 3
+                          ? '데뷔'
+                          : s.step === 4
+                            ? '음방'
+                            : '시상식';
                   return (
                     <button
                       key={s.step}
                       type="button"
                       onClick={() => setStepIdx(idx)}
-                      className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-center transition ${
+                      className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center transition sm:gap-1 sm:px-2 sm:py-2 ${
                         isCurrent
                           ? 'border-cyan-400 bg-cyan-500/20 text-white shadow'
                           : isVisited
@@ -281,17 +292,12 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                             : 'border-slate-700/80 bg-[#151c30] text-slate-400 hover:border-slate-500'
                       }`}
                     >
-                      <span className="text-[10px] font-black">STEP {s.step}</span>
-                      <span className="hidden truncate text-[10px] font-bold sm:inline">
-                        {s.step === 1
-                          ? '모드 세팅'
-                          : s.step === 2
-                            ? '드래프트'
-                            : s.step === 3
-                              ? '팀 데뷔'
-                              : s.step === 4
-                                ? '4대 음방'
-                                : '시상식'}
+                      <span className="whitespace-nowrap text-[10px] font-black leading-none">
+                        <span className="sm:hidden">{s.step}단계</span>
+                        <span className="hidden sm:inline">STEP {s.step}</span>
+                      </span>
+                      <span className="whitespace-nowrap text-[9px] font-bold opacity-85 sm:text-[10px]">
+                        {shortTitle}
                       </span>
                     </button>
                   );
@@ -344,19 +350,19 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 </div>
               </div>
 
-              {/* Prev / Next Navigation Footer */}
-              <div className="flex items-center justify-between gap-3">
+              {/* Prev / Next Navigation Footer — Zero wrapping! */}
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   disabled={stepIdx === 0}
                   onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-[#151d33] px-4 py-2.5 text-xs font-black text-slate-200 transition hover:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#151d33] px-3 py-2 text-xs font-black text-slate-200 transition hover:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-40 sm:gap-1.5 sm:px-4 sm:py-2.5"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                  <span>이전 단계</span>
+                  <ChevronLeft className="h-4 w-4 shrink-0" />
+                  <span>이전</span>
                 </button>
 
-                <span className="text-xs font-black text-slate-400">
+                <span className="whitespace-nowrap text-xs font-black text-slate-400">
                   {stepIdx + 1} / {TUTORIAL_STEPS.length}
                 </span>
 
@@ -364,18 +370,18 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                   <button
                     type="button"
                     onClick={() => setStepIdx((i) => Math.min(TUTORIAL_STEPS.length - 1, i + 1))}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                    className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-4 py-2 text-xs font-black text-slate-950 shadow hover:brightness-110 sm:gap-1.5 sm:px-5 sm:py-2.5"
                   >
                     <span>다음 단계</span>
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4 shrink-0" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onClose}
-                    className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                    className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-4 py-2 text-xs font-black text-slate-950 shadow hover:brightness-110 sm:px-5 sm:py-2.5"
                   >
-                    <span>튜토리얼 완료 · 게임으로!</span>
+                    <span>완료 · 게임으로!</span>
                   </button>
                 )}
               </div>

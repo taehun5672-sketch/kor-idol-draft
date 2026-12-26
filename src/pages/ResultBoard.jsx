@@ -33,6 +33,7 @@ import {
   computeTeamStats,
   computeTeamSynergies,
   evaluateGroupBranding,
+  evaluateTradeOffer,
   formatRosterText,
   generateAiGroupName
 } from '../utils/draftLogic';
@@ -94,7 +95,14 @@ export default function ResultBoard({
   onInspect,
   onRestart
 }) {
-  const { teams = [], picks = [], settings = {}, votes = {}, tradeHistory = [] } = gameState;
+  const {
+    teams = [],
+    picks = [],
+    settings = {},
+    votes = {},
+    tradeHistory = [],
+    pendingTrades = []
+  } = gameState;
   const isOnline = settings.playType === 'online';
 
   // Find current user's owned team
@@ -109,6 +117,7 @@ export default function ResultBoard({
   // Flow gate: must confirm Team Debut first before entering Music Show Battle & Official Awards!
   const [debutConfirmed, setDebutConfirmed] = useState(Boolean(gameState.debutConfirmed));
   const [activeTab, setActiveTab] = useState('debut'); // 'debut' | 'battle' | 'awards' | 'radar' | 'trade'
+  const [debutStep, setDebutStep] = useState('branding'); // 'branding' | 'poster' (clean 2-step mobile flow!)
   const [selectedTeamId, setSelectedTeamId] = useState(myOwnedTeam?.id || teams[0]?.id || '');
 
   // Per-club Poster Theme & Dream Group Branding (only editable on user's OWN team!)
@@ -205,7 +214,7 @@ export default function ResultBoard({
   );
   const [tradeMemberA, setTradeMemberA] = useState('');
   const [tradeMemberB, setTradeMemberB] = useState('');
-  const [tradeNotice, setTradeNotice] = useState('');
+  const [tradeFeedback, setTradeFeedback] = useState(null); // { type: 'accept' | 'reject' | 'pending', text: string }
 
   const [exportingPng, setExportingPng] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
@@ -358,32 +367,25 @@ export default function ResultBoard({
     });
   };
 
-  const handleExecuteTrade = () => {
-    if (!tradeTeamA || !tradeTeamB || tradeTeamA === tradeTeamB) return;
-    if (!tradeMemberA || !tradeMemberB) return;
-
-    const tA = teams.find((t) => t.id === tradeTeamA);
-    const tB = teams.find((t) => t.id === tradeTeamB);
-    if (!tA || !tB) return;
-
+  const commitTradeSwap = (tA, mAId, tB, mBId, extraPendingFilterId = null, customMsg = null) => {
     const nextTeams = teams.map((t) => {
-      if (t.id === tradeTeamA) {
+      if (t.id === tA.id) {
         return {
           ...t,
-          roster: t.roster.map((id) => (id === tradeMemberA ? tradeMemberB : id))
+          roster: t.roster.map((id) => (id === mAId ? mBId : id))
         };
       }
-      if (t.id === tradeTeamB) {
+      if (t.id === tB.id) {
         return {
           ...t,
-          roster: t.roster.map((id) => (id === tradeMemberB ? tradeMemberA : id))
+          roster: t.roster.map((id) => (id === mBId ? mAId : id))
         };
       }
       return t;
     });
 
-    const mA = IDOL_MAP[tradeMemberA];
-    const mB = IDOL_MAP[tradeMemberB];
+    const mA = IDOL_MAP[mAId];
+    const mB = IDOL_MAP[mBId];
     const logItem = {
       id: `tr_${Date.now()}`,
       text: `${tA.name}(${mA?.name}) ⇄ ${tB.name}(${mB?.name}) 1:1 트레이드 성사`,
@@ -394,53 +396,146 @@ export default function ResultBoard({
     onSyncState({
       ...gameState,
       teams: nextTeams,
+      pendingTrades: extraPendingFilterId
+        ? (pendingTrades || []).filter((p) => p.id !== extraPendingFilterId)
+        : pendingTrades || [],
       tradeHistory: [logItem, ...(tradeHistory || [])]
     });
 
     setTradeMemberA('');
     setTradeMemberB('');
     setShowResultsMap({});
-    setTradeNotice(
-      `🤝 트레이드 완료! ${logItem.text} — 로스터·시너지·레이더 차트·시상식이 즉시 재계산되었습니다.`
-    );
-    setTimeout(() => setTradeNotice(''), 4000);
+    setTradeFeedback({
+      type: 'accept',
+      text:
+        customMsg ||
+        `🤝 트레이드 성사! ${logItem.text} — 로스터·시너지·레이더 차트·시상식이 즉시 재계산되었습니다.`
+    });
+  };
+
+  const handleProposeTrade = () => {
+    if (!tradeTeamA || !tradeTeamB || tradeTeamA === tradeTeamB) return;
+    if (!tradeMemberA || !tradeMemberB) return;
+
+    const tA = teams.find((t) => t.id === tradeTeamA);
+    const tB = teams.find((t) => t.id === tradeTeamB);
+    if (!tA || !tB) return;
+
+    // 1) Target is an AI Club -> AI evaluates fairness, synergies, weakest need & ace value!
+    if (tB.isAi) {
+      const evalRes = evaluateTradeOffer(tA, tradeMemberA, tB, tradeMemberB);
+      if (!evalRes.accepted) {
+        sound.playUndo();
+        setTradeFeedback({
+          type: 'reject',
+          text: evalRes.aiQuote
+        });
+        return;
+      }
+      commitTradeSwap(tA, tradeMemberA, tB, tradeMemberB, null, evalRes.aiQuote);
+      return;
+    }
+
+    // 2) Online Multiplayer target is ANOTHER human player -> Send Pending Trade Proposal!
+    if (isOnline && tB.ownerUid && tB.ownerUid !== currentUid) {
+      const mA = IDOL_MAP[tradeMemberA];
+      const mB = IDOL_MAP[tradeMemberB];
+      const proposal = {
+        id: `prop_${Date.now()}`,
+        fromTeamId: tA.id,
+        fromTeamName: tA.name,
+        toTeamId: tB.id,
+        toTeamName: tB.name,
+        memberAId: tradeMemberA,
+        memberBId: tradeMemberB,
+        label: `${tA.name}(${mA?.name}) ⇄ ${tB.name}(${mB?.name})`,
+        createdAt: Date.now()
+      };
+      sound.playBid();
+      onSyncState({
+        ...gameState,
+        pendingTrades: [proposal, ...(pendingTrades || [])]
+      });
+      setTradeMemberA('');
+      setTradeMemberB('');
+      setTradeFeedback({
+        type: 'pending',
+        text: `📩 [${tB.name}] 구단에 트레이드 제안을 보냈습니다! 상대방이 수락 또는 거절할 수 있습니다.`
+      });
+      return;
+    }
+
+    // Local self/same-device fallback
+    commitTradeSwap(tA, tradeMemberA, tB, tradeMemberB);
+  };
+
+  const handleRespondPendingTrade = (proposal, accept) => {
+    const tA = teams.find((t) => t.id === proposal.fromTeamId);
+    const tB = teams.find((t) => t.id === proposal.toTeamId);
+    if (!accept || !tA || !tB) {
+      sound.playUndo();
+      onSyncState({
+        ...gameState,
+        pendingTrades: (pendingTrades || []).filter((p) => p.id !== proposal.id)
+      });
+      setTradeFeedback({
+        type: 'reject',
+        text: `🙅‍♂️ [${proposal.toTeamName}] 구단이 트레이드 제안(${proposal.label})을 거절했습니다.`
+      });
+      return;
+    }
+    commitTradeSwap(tA, proposal.memberAId, tB, proposal.memberBId, proposal.id);
   };
 
   const tradeTeamAObj = teams.find((t) => t.id === tradeTeamA);
   const tradeTeamBObj = teams.find((t) => t.id === tradeTeamB);
+  const liveTradeEval = useMemo(() => {
+    if (!tradeTeamAObj || !tradeTeamBObj || !tradeMemberA || !tradeMemberB) return null;
+    if (tradeTeamAObj.id === tradeTeamBObj.id) return null;
+    return evaluateTradeOffer(tradeTeamAObj, tradeMemberA, tradeTeamBObj, tradeMemberB);
+  }, [tradeTeamAObj, tradeTeamBObj, tradeMemberA, tradeMemberB]);
+
+  const incomingProposals = useMemo(
+    () => (pendingTrades || []).filter((p) => p.toTeamId === myOwnedTeam?.id),
+    [pendingTrades, myOwnedTeam?.id]
+  );
+  const outgoingProposals = useMemo(
+    () => (pendingTrades || []).filter((p) => p.fromTeamId === myOwnedTeam?.id),
+    [pendingTrades, myOwnedTeam?.id]
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-2.5 py-3 sm:px-4 sm:py-6">
-      {/* Header Banner — Compact on mobile */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-cyan-500/40 bg-[#121727]/95 px-3.5 py-3 shadow-2xl sm:mb-6 sm:gap-4 sm:rounded-3xl sm:px-6 sm:py-5">
+      {/* Header Banner — Ultra-compact single-row feel on mobile! */}
+      <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-cyan-500/40 bg-[#121727]/95 px-3 py-2.5 shadow-xl sm:mb-5 sm:gap-4 sm:rounded-3xl sm:px-6 sm:py-4">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300 sm:gap-1.5 sm:px-3 sm:py-1 sm:text-xs">
-            <Trophy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-            <span>KOR 2026 · DEBUT & AWARDS</span>
+          <div className="hidden items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-0.5 text-[11px] font-black text-amber-300 sm:inline-flex">
+            <Trophy className="h-3.5 w-3.5" />
+            <span>KOR 2026 · OFFICIAL DEBUT & AWARDS</span>
           </div>
-          <h1 className="mt-1.5 text-lg font-black text-white sm:mt-2 sm:text-3xl">
+          <h1 className="truncate text-sm font-black text-white sm:mt-1.5 sm:text-2xl">
             {debutConfirmed
-              ? '🔥 데뷔 완료! 4대 음방 & 공식 시상식'
-              : '🚀 팀 데뷔 준비 — 그룹명·콘셉트 확정'}
+              ? '🔥 데뷔 완료! 4대 음방 & 시상식'
+              : '🚀 팀 데뷔 — 그룹명·콘셉트 확정'}
           </h1>
         </div>
 
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setShowBoard(true)}
-            className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 sm:flex-initial sm:px-4 sm:py-2.5"
+            className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-2.5 py-1.5 text-[11px] font-extrabold text-slate-200 hover:border-cyan-400 sm:px-4 sm:py-2 sm:text-xs"
           >
-            <LayoutGrid className="h-3.5 w-3.5 text-cyan-300 sm:h-4 sm:w-4" />
-            <span>전체 보드</span>
+            <LayoutGrid className="h-3.5 w-3.5 text-cyan-300" />
+            <span>보드</span>
           </button>
           <button
             type="button"
             onClick={onRestart}
-            className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-3 py-2 text-xs font-black text-slate-950 hover:brightness-110 sm:flex-initial sm:px-5 sm:py-2.5"
+            className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 hover:brightness-110 sm:px-4 sm:py-2 sm:text-xs"
           >
-            <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span>새 드래프트</span>
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>새 게임</span>
           </button>
         </div>
       </div>
@@ -484,30 +579,26 @@ export default function ResultBoard({
       </div>
 
       {/* ===================================================================
-          TAB 1: 🚀 팀 데뷔 (ROSTER POSTER + OWN-TEAM LOCK + DEBUT LAUNCH)
+          TAB 1: 🚀 팀 데뷔 — CLEAN 2-STEP MOBILE-FIRST FLOW!
+          Step 1: 브랜딩 · 도트 미리보기  |  Step 2: 데뷔 포스터 · PNG 저장
          =================================================================== */}
       {activeTab === 'debut' && selectedTeam && (
-        <div className="space-y-3.5 sm:space-y-5">
-          {/* Debut Launch Banner */}
+        <div className="space-y-3 sm:space-y-4">
+          {/* Compact Debut Launch Strip (when not yet debuted) */}
           {!debutConfirmed && (
-            <div className="flex flex-col gap-3 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-3.5 py-3 shadow-[0_0_30px_rgba(244,114,182,0.22)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
-              <div className="flex items-center gap-2.5 sm:gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-amber-400 text-slate-950 shadow sm:h-11 sm:w-11 sm:rounded-2xl">
-                  <Rocket className="h-5 w-5 sm:h-6 sm:w-6" />
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-3.5 py-2.5 shadow-[0_0_24px_rgba(244,114,182,0.2)] sm:px-5 sm:py-3.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <Rocket className="h-5 w-5 shrink-0 text-pink-300" />
                 <div className="min-w-0">
-                  <div className="text-xs font-black text-white sm:text-sm">
-                    내 팀({myOwnedTeam?.name}) 그룹명·콘셉트를 정하고 시즌 개막!
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-300 sm:text-xs">
-                    데뷔 확정 시 4대 음악방송 배틀과 공식 시상식이 열립니다.
+                  <div className="truncate text-xs font-black text-white sm:text-sm">
+                    내 팀({myOwnedTeam?.name}) 데뷔 확정 후 4대 음방 & 시상식 개막!
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleConfirmDebut}
-                className="animate-pulse-glow flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow-xl transition hover:scale-[1.02] sm:w-auto sm:rounded-2xl sm:px-6 sm:py-3 sm:text-sm"
+                className="animate-pulse-glow flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-400 px-4 py-2 text-xs font-black text-slate-950 shadow-xl transition hover:scale-[1.02] sm:w-auto sm:px-5 sm:py-2.5 sm:text-sm"
               >
                 <Rocket className="h-4 w-4" />
                 <span>🎉 팀 데뷔 확정 & 시즌 개막!</span>
@@ -515,8 +606,8 @@ export default function ResultBoard({
             </div>
           )}
 
-          {/* Club Selector + Export Actions — Horizontal scrollable chips on mobile */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+          {/* Club Selector Chips + 2-Step Debut Sub-Switcher */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2 sm:pb-0">
               {teams.map((t) => {
                 const st = computeTeamStats(t.roster || []);
@@ -528,14 +619,14 @@ export default function ResultBoard({
                     key={t.id}
                     type="button"
                     onClick={() => setSelectedTeamId(t.id)}
-                    className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 transition sm:gap-2 sm:px-3.5 sm:py-2 ${
+                    className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 transition sm:px-3.5 sm:py-2 ${
                       active
                         ? 'border-cyan-400 bg-[#1c2848] text-white'
                         : 'border-slate-700 bg-[#141b2e] text-slate-300 hover:border-slate-500'
                     }`}
                   >
-                    <AgencyLogo agency={t.agency} size={22} />
-                    <span className="text-xs font-black">
+                    <AgencyLogo agency={t.agency} size={20} />
+                    <span className="text-[11px] font-black sm:text-xs">
                       {t.name}
                       {isMine ? ' (내 팀)' : ''}
                     </span>
@@ -549,178 +640,235 @@ export default function ResultBoard({
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            {/* Clean 2-Step Segmented Switcher inside Team Debut! */}
+            <div className="grid shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/80 bg-[#0e1424] p-1">
               <button
                 type="button"
-                disabled={exportingPng}
-                onClick={handleDownloadPoster}
-                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-3 py-2 text-xs font-black text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-50 sm:gap-2 sm:px-5 sm:py-2.5"
+                onClick={() => setDebutStep('branding')}
+                className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                  debutStep === 'branding'
+                    ? 'bg-gradient-to-r from-pink-500 to-violet-500 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                <span className="sm:hidden">{exportingPng ? '저장 중...' : 'PNG 저장'}</span>
-                <span className="hidden sm:inline">
-                  {exportingPng ? 'PNG 렌더링 중...' : '고화질 PNG 1장 저장'}
-                </span>
+                1️⃣ 브랜딩 · 도트
               </button>
               <button
                 type="button"
-                onClick={handleCopyRosterText}
-                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 sm:px-4 sm:py-2.5"
+                onClick={() => setDebutStep('poster')}
+                className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                  debutStep === 'poster'
+                    ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                {copiedText ? (
-                  <Check className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-                <span>{copiedText ? '복사 완료!' : '텍스트 복사'}</span>
+                2️⃣ 포스터 · 저장
               </button>
             </div>
           </div>
 
-          {/* OWN-TEAM DEBUT BRANDING & POSTER THEME STUDIO (LOCKED FOR OTHER CLUBS!) */}
-          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-4 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-black text-pink-300">
-                  <Wand2 className="h-4 w-4" />
-                  <span>데뷔 걸그룹명 & 무대 콘셉트 (4대 음방 무대 연출·점수에 즉시 반영!)</span>
+          {/* ===============================================================
+              DEBUT SUB-STEP 1: BRANDING + THEME + PIXEL SQUAD & SONG PREVIEW
+             =============================================================== */}
+          {debutStep === 'branding' && (
+            <div className="space-y-3">
+              {/* OWN-TEAM DEBUT BRANDING & POSTER THEME STUDIO */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-3.5 sm:gap-4 sm:p-4 lg:grid-cols-12">
+                <div className="space-y-2.5 lg:col-span-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-pink-300">
+                      <Wand2 className="h-3.5 w-3.5" />
+                      <span>데뷔 그룹명 & 무대 콘셉트</span>
+                    </div>
+                    {!canEditSelectedTeam && (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-black text-slate-300">
+                        <Lock className="h-3 w-3 text-amber-300" />
+                        타 구단 (열람 전용)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      maxLength={22}
+                      disabled={!canEditSelectedTeam}
+                      value={selectedBranding.groupName}
+                      onChange={(e) =>
+                        updateTeamBranding(selectedTeam.id, { groupName: e.target.value })
+                      }
+                      placeholder="데뷔 그룹명 입력"
+                      className="col-span-7 rounded-xl border border-slate-600 bg-slate-900 px-3 py-2 text-xs font-black text-white outline-none focus:border-pink-400 disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+                    />
+                    <select
+                      disabled={!canEditSelectedTeam}
+                      value={selectedBranding.conceptId}
+                      onChange={(e) =>
+                        updateTeamBranding(selectedTeam.id, { conceptId: e.target.value })
+                      }
+                      className="col-span-5 rounded-xl border border-slate-600 bg-slate-900 px-2 py-2 text-[11px] font-black text-cyan-200 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-55 sm:px-3 sm:text-xs"
+                    >
+                      {CONCEPT_PRESETS.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
+                    <span className="whitespace-nowrap rounded-lg border border-pink-400/50 bg-pink-500/15 px-2 py-0.5 font-black text-pink-200">
+                      브랜딩 케미 +{selectedBrandEval.bonus}
+                    </span>
+                    {selectedBrandEval.reasons.map((r, i) => (
+                      <span key={i} className="font-semibold text-slate-300">
+                        · {r}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                {!canEditSelectedTeam && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-600 bg-slate-800 px-2.5 py-0.5 text-[11px] font-black text-slate-300">
-                    <Lock className="h-3 w-3 text-amber-300" />
-                    타 구단 (열람 전용)
-                  </span>
-                )}
+
+                {/* 3 Poster Theme Buttons */}
+                <div className="flex flex-col justify-between space-y-2 border-t border-slate-800 pt-2.5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-cyan-300">
+                    <Palette className="h-3.5 w-3.5" />
+                    <span>포스터 디자인 테마 (3종)</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                    {Object.values(POSTER_THEMES).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        disabled={!canEditSelectedTeam}
+                        onClick={() =>
+                          canEditSelectedTeam &&
+                          setPosterThemeMap((prev) => ({ ...prev, [selectedTeam.id]: t.id }))
+                        }
+                        className={`whitespace-nowrap rounded-xl border-2 px-1.5 py-2 text-[11px] font-black transition disabled:cursor-not-allowed disabled:opacity-50 sm:px-2 sm:py-2.5 sm:text-xs ${
+                          posterTheme === t.id
+                            ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                            : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <input
-                  type="text"
-                  maxLength={22}
-                  disabled={!canEditSelectedTeam}
-                  value={selectedBranding.groupName}
-                  onChange={(e) =>
-                    updateTeamBranding(selectedTeam.id, { groupName: e.target.value })
-                  }
-                  placeholder="데뷔 그룹명 입력 (예: NEON NOVA)"
-                  className="min-w-[200px] flex-1 rounded-xl border border-slate-600 bg-slate-900 px-3.5 py-2 text-sm font-black text-white outline-none focus:border-pink-400 disabled:cursor-not-allowed disabled:opacity-55"
-                />
-                <select
-                  disabled={!canEditSelectedTeam}
-                  value={selectedBranding.conceptId}
-                  onChange={(e) =>
-                    updateTeamBranding(selectedTeam.id, { conceptId: e.target.value })
-                  }
-                  className="rounded-xl border border-slate-600 bg-slate-900 px-3 py-2 text-xs font-black text-cyan-200 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {CONCEPT_PRESETS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="rounded-lg border border-pink-400/50 bg-pink-500/15 px-2.5 py-1 font-black text-pink-200">
-                  브랜딩 케미 +{selectedBrandEval.bonus}
-                </span>
-                {selectedBrandEval.reasons.map((r, i) => (
-                  <span key={i} className="font-semibold text-slate-300">
-                    · {r}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* 3 Poster Theme Buttons (also locked for non-owned clubs) */}
-            <div className="flex flex-col justify-between space-y-2 border-t border-slate-800 pt-3 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-              <div className="flex items-center gap-1.5 text-xs font-black text-cyan-300">
-                <Palette className="h-4 w-4" />
-                <span>포스터 디자인 테마 (3종)</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {Object.values(POSTER_THEMES).map((t) => (
+              {/* LIVE PIXEL SQUAD DEBUT PREVIEW BAR */}
+              <div className="rounded-2xl border border-cyan-500/35 bg-[#12182b] p-3.5 sm:px-5 sm:py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-cyan-300">
+                    <span>👾 도트 라인업 ({selectedBrandEval.concept.label})</span>
+                    {teamTracksMap[selectedTeam.id] && (
+                      <span className="whitespace-nowrap rounded-full border border-pink-400/50 bg-pink-500/15 px-2 py-0.5 text-[10px] text-pink-200">
+                        ♪ {teamTracksMap[selectedTeam.id].title} ({teamTracksMap[selectedTeam.id].bpm} BPM)
+                      </span>
+                    )}
+                  </div>
                   <button
-                    key={t.id}
                     type="button"
-                    disabled={!canEditSelectedTeam}
                     onClick={() =>
-                      canEditSelectedTeam &&
-                      setPosterThemeMap((prev) => ({ ...prev, [selectedTeam.id]: t.id }))
+                      toggleDebutSongPreview(selectedTeam.id, selectedBranding.conceptId)
                     }
-                    className={`rounded-xl border-2 px-2 py-2.5 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      posterTheme === t.id
-                        ? 'border-cyan-400 bg-cyan-500/20 text-white'
-                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-black transition ${
+                      previewPlayingId === selectedTeam.id
+                        ? 'border-pink-400 bg-pink-500/25 text-pink-100'
+                        : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
                     }`}
                   >
-                    {t.label}
+                    {previewPlayingId === selectedTeam.id ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" />
+                        <span>데뷔곡 정지</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>데뷔곡 미리듣기</span>
+                      </>
+                    )}
                   </button>
-                ))}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-end justify-center gap-2 sm:justify-start sm:gap-3">
+                  {(selectedTeam.roster || []).map((id) => {
+                    const idol = IDOL_MAP[id];
+                    return idol ? (
+                      <PixelIdolSprite
+                        key={id}
+                        idol={idol}
+                        liveMaster={liveMaster}
+                        conceptId={selectedBranding.conceptId}
+                        mode="dance"
+                        size={(selectedTeam.roster?.length || 0) >= 6 ? 'xs' : 'sm'}
+                      />
+                    ) : null;
+                  })}
+                </div>
+
+                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setDebutStep('poster')}
+                    className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/15 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/25 sm:w-auto"
+                  >
+                    <span>2️⃣ 데뷔 포스터 & PNG 저장 보기 →</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* LIVE PIXEL SQUAD DEBUT PREVIEW BAR */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-500/35 bg-[#12182b] px-5 py-4">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-black text-cyan-300">
-                <span>👾 데뷔 도트 캐릭터 라인업 미리보기 ({selectedBrandEval.concept.label})</span>
-                {teamTracksMap[selectedTeam.id] && (
-                  <span className="rounded-full border border-pink-400/50 bg-pink-500/15 px-2.5 py-0.5 text-[10px] text-pink-200">
-                    ♪ 데뷔곡: {teamTracksMap[selectedTeam.id].title} ({teamTracksMap[selectedTeam.id].bpm} BPM)
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-medium text-slate-400">
-                <span>그룹명과 콘셉트에 따라 각 팀만의 고유 데뷔곡과 도트 무대 의상이 결정됩니다!</span>
+          {/* ===============================================================
+              DEBUT SUB-STEP 2: EXPORTABLE KOR 2026 OFFICIAL DEBUT POSTER
+             =============================================================== */}
+          {debutStep === 'poster' && (
+            <div className="space-y-3">
+              {/* Compact Poster Export Actions */}
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
                 <button
                   type="button"
-                  onClick={() =>
-                    toggleDebutSongPreview(selectedTeam.id, selectedBranding.conceptId)
-                  }
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-black transition ${
-                    previewPlayingId === selectedTeam.id
-                      ? 'border-pink-400 bg-pink-500/25 text-pink-100'
-                      : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
-                  }`}
+                  onClick={() => setDebutStep('branding')}
+                  className="hidden items-center gap-1 whitespace-nowrap rounded-xl border border-slate-700 bg-[#141b2e] px-3.5 py-2 text-xs font-extrabold text-slate-300 hover:border-cyan-400 sm:flex"
                 >
-                  {previewPlayingId === selectedTeam.id ? (
-                    <>
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>데뷔곡 정지</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="h-3.5 w-3.5" />
-                      <span>데뷔곡 미리듣기</span>
-                    </>
-                  )}
+                  <span>← 1️⃣ 브랜딩 · 도트 수정</span>
                 </button>
+                <div className="col-span-2 grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                  <button
+                    type="button"
+                    disabled={exportingPng}
+                    onClick={handleDownloadPoster}
+                    className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-3 py-2 text-xs font-black text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-50 sm:gap-2 sm:px-5 sm:py-2.5"
+                  >
+                    <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    <span className="sm:hidden">{exportingPng ? '저장 중...' : 'PNG 저장'}</span>
+                    <span className="hidden sm:inline">
+                      {exportingPng ? 'PNG 렌더링 중...' : '고화질 PNG 1장 저장'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyRosterText}
+                    className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 sm:px-4 sm:py-2.5"
+                  >
+                    {copiedText ? (
+                      <Check className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    <span>{copiedText ? '복사 완료!' : '텍스트 복사'}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              {(selectedTeam.roster || []).map((id) => {
-                const idol = IDOL_MAP[id];
-                return idol ? (
-                  <PixelIdolSprite
-                    key={id}
-                    idol={idol}
-                    liveMaster={liveMaster}
-                    conceptId={selectedBranding.conceptId}
-                    mode="dance"
-                    size="sm"
-                  />
-                ) : null;
-              })}
-            </div>
-          </div>
 
-          {/* EXPORTABLE KOR 2026 OFFICIAL DEBUT POSTER */}
-          <div
-            ref={posterRef}
-            className={`overflow-hidden rounded-3xl border-2 p-6 shadow-[0_24px_70px_rgba(0,0,0,0.8)] sm:p-8 ${theme.cardClass}`}
-          >
+              {/* EXPORTABLE KOR 2026 OFFICIAL DEBUT POSTER */}
+              <div
+                ref={posterRef}
+                className={`overflow-hidden rounded-2xl border-2 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.8)] sm:rounded-3xl sm:p-8 ${theme.cardClass}`}
+              >
             <div
               className={`flex flex-wrap items-center justify-between gap-4 border-b pb-5 ${theme.divider}`}
             >
@@ -844,7 +992,7 @@ export default function ResultBoard({
             </div>
 
             <div
-              className={`mt-6 flex items-center justify-between border-t pt-3 text-[11px] font-extrabold tracking-widest ${theme.footerText}`}
+              className={`mt-5 flex items-center justify-between border-t pt-3 text-[10px] font-extrabold tracking-widest sm:mt-6 sm:text-[11px] ${theme.footerText}`}
             >
               <span>KOR 2026 · OFFICIAL DRAFT ARENA</span>
               <span>
@@ -853,6 +1001,8 @@ export default function ResultBoard({
               </span>
             </div>
           </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1057,44 +1207,114 @@ export default function ResultBoard({
       )}
 
       {/* ===================================================================
-          TAB 5: 🤝 사후 1:1 트레이드
+          TAB 5: 🤝 사후 1:1 트레이드 (AI 손익 판단 거절 + 온라인 상대 수락/거절!)
          =================================================================== */}
       {activeTab === 'trade' && (
-        <div className="rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-6 shadow-2xl">
-          <div className="mb-5">
-            <h2 className="text-xl font-black text-white">🤝 드래프트 종료 후 1:1 트레이드 센터</h2>
+        <div className="rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-4 shadow-2xl sm:rounded-3xl sm:p-6">
+          <div className="mb-4">
+            <h2 className="text-lg font-black text-white sm:text-xl">
+              🤝 1:1 트레이드 센터 (AI 심사 · 거절 가능)
+            </h2>
             <p className="mt-1 text-xs font-medium text-slate-400">
-              두 구단의 멤버를 1:1로 교환하면 데뷔 포스터, 시너지, 자동 포지션, 레이더 차트, 시상식이 즉시 재계산됩니다.
+              상대 AI 구단은 OVR·시너지·부족 포지션·에이스 가치를 직접 계산해 손해라고 판단하면
+              트레이드를 거절합니다. 온라인 멀티에서는 상대 구단이 직접 수락/거절합니다.
             </p>
           </div>
 
-          {tradeNotice && (
-            <div className="mb-4 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-3 text-xs font-black text-emerald-200">
-              {tradeNotice}
+          {/* Incoming Online Trade Proposals (for human opponent!) */}
+          {incomingProposals.length > 0 && (
+            <div className="mb-4 space-y-2 rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 p-3.5">
+              <div className="text-xs font-black text-amber-300">
+                📩 도착한 트레이드 제안 ({incomingProposals.length})
+              </div>
+              {incomingProposals.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/80 px-3 py-2 text-xs"
+                >
+                  <span className="font-black text-white">{p.label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleRespondPendingTrade(p, true)}
+                      className="whitespace-nowrap rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:brightness-110"
+                    >
+                      ✅ 수락
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRespondPendingTrade(p, false)}
+                      className="whitespace-nowrap rounded-lg border border-rose-400/60 bg-rose-500/20 px-3 py-1.5 text-xs font-black text-rose-200 hover:bg-rose-500/30"
+                    >
+                      ❌ 거절
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-11">
-            <div className="space-y-3 rounded-2xl border border-cyan-500/40 bg-[#171f34] p-4 lg:col-span-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-cyan-300">구단 A 선택</span>
+          {/* Outgoing Online Trade Proposals */}
+          {outgoingProposals.length > 0 && (
+            <div className="mb-4 space-y-1.5 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 p-3 text-xs">
+              <div className="font-black text-cyan-300">⏳ 상대 응답 대기 중인 제안</div>
+              {outgoingProposals.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 text-slate-200">
+                  <span className="truncate font-bold">{p.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRespondPendingTrade(p, false)}
+                    className="shrink-0 whitespace-nowrap rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:text-rose-300"
+                  >
+                    제안 취소
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Accept / Reject / Pending Feedback Banner */}
+          {tradeFeedback && (
+            <div
+              className={`mb-4 rounded-xl border-2 px-4 py-3 text-xs font-black leading-relaxed ${
+                tradeFeedback.type === 'reject'
+                  ? 'border-rose-400/70 bg-rose-500/15 text-rose-100'
+                  : tradeFeedback.type === 'pending'
+                    ? 'border-cyan-400/70 bg-cyan-500/15 text-cyan-100'
+                    : 'border-emerald-400/70 bg-emerald-500/15 text-emerald-100'
+              }`}
+            >
+              {tradeFeedback.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3.5 sm:gap-5 lg:grid-cols-11">
+            {/* My Team (Team A) */}
+            <div className="space-y-2.5 rounded-2xl border border-cyan-500/40 bg-[#171f34] p-3.5 sm:p-4 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="whitespace-nowrap text-xs font-black text-cyan-300">
+                  내 구단 (보낼 멤버)
+                </span>
                 <select
                   value={tradeTeamA}
                   onChange={(e) => {
                     setTradeTeamA(e.target.value);
                     setTradeMemberA('');
+                    setTradeFeedback(null);
                   }}
-                  className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs font-black text-white outline-none"
+                  className="max-w-[175px] truncate rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-black text-white outline-none"
                 >
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+                  {teams
+                    .filter((t) => !t.isAi && (!isOnline || t.ownerUid === currentUid))
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
                 </select>
               </div>
 
-              <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1">
+              <div className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:max-h-72 sm:gap-2">
                 {(tradeTeamAObj?.roster || []).map((id) => {
                   const m = IDOL_MAP[id];
                   if (!m) return null;
@@ -1103,15 +1323,18 @@ export default function ResultBoard({
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setTradeMemberA(id)}
-                      className={`rounded-xl border p-2.5 text-left transition ${
+                      onClick={() => {
+                        setTradeMemberA(id);
+                        setTradeFeedback(null);
+                      }}
+                      className={`rounded-xl border p-2 text-left transition sm:p-2.5 ${
                         active
                           ? 'border-cyan-400 bg-cyan-500/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
-                      <div className="text-xs font-black">{m.name}</div>
-                      <div className="text-[10px] font-semibold text-slate-400">
+                      <div className="truncate text-xs font-black">{m.name}</div>
+                      <div className="truncate text-[10px] font-semibold text-slate-400">
                         {m.group} · OVR {m.ovr}
                       </div>
                     </button>
@@ -1120,41 +1343,47 @@ export default function ResultBoard({
               </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-3 lg:col-span-1">
+            <div className="hidden flex-col items-center justify-center gap-2 lg:col-span-1 lg:flex">
               <button
                 type="button"
                 disabled={
                   !tradeMemberA || !tradeMemberB || !tradeTeamA || !tradeTeamB || tradeTeamA === tradeTeamB
                 }
-                onClick={handleExecuteTrade}
+                onClick={handleProposeTrade}
                 className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-r from-cyan-400 to-pink-400 text-slate-950 shadow-lg transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-35"
-                title="1:1 트레이드 실행"
+                title="트레이드 제안 보내기"
               >
                 <ArrowLeftRight className="h-6 w-6" />
               </button>
-              <span className="text-[11px] font-black text-slate-400">SWAP</span>
+              <span className="text-[11px] font-black text-slate-400">OFFER</span>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-pink-500/40 bg-[#171f34] p-4 lg:col-span-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-pink-300">구단 B 선택</span>
+            {/* Opponent Team (Team B) */}
+            <div className="space-y-2.5 rounded-2xl border border-pink-500/40 bg-[#171f34] p-3.5 sm:p-4 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="whitespace-nowrap text-xs font-black text-pink-300">
+                  상대 구단 (받을 멤버)
+                </span>
                 <select
                   value={tradeTeamB}
                   onChange={(e) => {
                     setTradeTeamB(e.target.value);
                     setTradeMemberB('');
+                    setTradeFeedback(null);
                   }}
-                  className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs font-black text-white outline-none"
+                  className="max-w-[175px] truncate rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-black text-white outline-none"
                 >
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
+                  {teams
+                    .filter((t) => t.id !== tradeTeamA)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} {t.isAi ? '(AI)' : '(유저)'}
+                      </option>
+                    ))}
                 </select>
               </div>
 
-              <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1">
+              <div className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:max-h-72 sm:gap-2">
                 {(tradeTeamBObj?.roster || []).map((id) => {
                   const m = IDOL_MAP[id];
                   if (!m) return null;
@@ -1163,15 +1392,18 @@ export default function ResultBoard({
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setTradeMemberB(id)}
-                      className={`rounded-xl border p-2.5 text-left transition ${
+                      onClick={() => {
+                        setTradeMemberB(id);
+                        setTradeFeedback(null);
+                      }}
+                      className={`rounded-xl border p-2 text-left transition sm:p-2.5 ${
                         active
                           ? 'border-pink-400 bg-pink-500/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
-                      <div className="text-xs font-black">{m.name}</div>
-                      <div className="text-[10px] font-semibold text-slate-400">
+                      <div className="truncate text-xs font-black">{m.name}</div>
+                      <div className="truncate text-[10px] font-semibold text-slate-400">
                         {m.group} · OVR {m.ovr}
                       </div>
                     </button>
@@ -1181,17 +1413,48 @@ export default function ResultBoard({
             </div>
           </div>
 
-          <div className="mt-5 flex justify-center">
+          {/* Live AI Trade Fairness Preview + Propose Button */}
+          <div className="mt-4 flex flex-col items-center gap-2.5">
+            {liveTradeEval && tradeTeamBObj?.isAi && (
+              <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/75 px-3.5 py-2 text-[11px] font-bold">
+                <span className="text-slate-300">
+                  상대 기준 OVR 차:{' '}
+                  <strong className={liveTradeEval.ovrDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {liveTradeEval.ovrDiff > 0 ? `+${liveTradeEval.ovrDiff}` : liveTradeEval.ovrDiff}
+                  </strong>
+                </span>
+                <span className="text-slate-600">|</span>
+                <span className="text-slate-300">
+                  상대 시너지 변화:{' '}
+                  <strong className={liveTradeEval.synGain >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {liveTradeEval.synGain > 0 ? `+${liveTradeEval.synGain}` : liveTradeEval.synGain}
+                  </strong>
+                </span>
+                <span className="text-slate-600">|</span>
+                <span
+                  className={`rounded-md px-2 py-0.5 font-black ${
+                    liveTradeEval.accepted
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-rose-500/20 text-rose-300'
+                  }`}
+                >
+                  🤖 AI 예상: {liveTradeEval.verdictLabel}
+                </span>
+              </div>
+            )}
+
             <button
               type="button"
               disabled={
                 !tradeMemberA || !tradeMemberB || !tradeTeamA || !tradeTeamB || tradeTeamA === tradeTeamB
               }
-              onClick={handleExecuteTrade}
-              className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-pink-400 px-8 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={handleProposeTrade}
+              className="flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-gradient-to-r from-cyan-400 to-pink-400 px-8 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
             >
               <ArrowLeftRight className="h-4 w-4" />
-              <span>1:1 트레이드 확정하기</span>
+              <span>
+                {tradeTeamBObj?.isAi ? '🤝 AI 구단에 트레이드 제안하기' : '📩 상대 구단에 트레이드 제안'}
+              </span>
             </button>
           </div>
 

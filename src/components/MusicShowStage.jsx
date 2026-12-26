@@ -937,18 +937,28 @@ export default function MusicShowStage({
                           {displayedResult.show.weights[cat.key]}%
                         </span>
                       </div>
-                      {displayedResult.entries.map((entry, idx) => (
-                        <div
-                          key={`${cat.key}_${entry.team.id}`}
-                          className={`flex items-center justify-center rounded-lg border px-1.5 py-1.5 font-mono text-xs font-black sm:rounded-xl sm:px-3 sm:py-2 sm:text-base ${
-                            idx === 0
-                              ? 'border-pink-300/60 bg-white text-slate-950'
-                              : 'border-slate-700/80 bg-white/90 text-slate-900'
-                          }`}
-                        >
-                          {entry.scores[cat.key].toLocaleString()}
-                        </div>
-                      ))}
+                      {displayedResult.entries.map((entry) => {
+                        const val = entry.scores[cat.key];
+                        const catTop =
+                          displayedResult.categoryMaxScores?.[cat.key] ??
+                          Math.max(...displayedResult.entries.map((e) => e.scores[cat.key]));
+                        const isCatWinner = val === catTop && val > 0;
+                        return (
+                          <div
+                            key={`${cat.key}_${entry.team.id}`}
+                            className={`flex items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 font-mono text-xs font-black sm:rounded-xl sm:px-3 sm:py-2 sm:text-base ${
+                              isCatWinner
+                                ? 'border-amber-400 bg-amber-50 text-slate-950 ring-1 ring-amber-300/70'
+                                : 'border-slate-700/80 bg-white/85 text-slate-700'
+                            }`}
+                          >
+                            <span>{val.toLocaleString()}</span>
+                            {isCatWinner && (
+                              <span className="text-[9px] text-amber-600 sm:text-[11px]">★</span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </React.Fragment>
                   );
                 })}

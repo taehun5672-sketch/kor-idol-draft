@@ -87,6 +87,7 @@ export default function DraftArena({
   // Mobile-optimized view controls (no endless scrolling on phones!)
   const [mobileTab, setMobileTab] = useState('pool'); // 'pool' | 'myteam' | 'clubs'
   const [mobileCols, setMobileCols] = useState(2); // 2 or 3 compact columns on mobile
+  const [showMobileAuctionDetails, setShowMobileAuctionDetails] = useState(false);
 
   // Blind Auction local input
   const [sealedBidInput, setSealedBidInput] = useState(50);
@@ -1056,40 +1057,44 @@ export default function DraftArena({
         </div>
       )}
 
-      {/* TOP TURN / STATUS BANNER — Compact & zero vertical wrap on mobile! */}
-      <div className="mb-2.5 flex flex-col gap-2 rounded-2xl border border-slate-700/90 bg-[#121727]/95 px-3 py-2.5 shadow-xl sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="whitespace-nowrap rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-black text-cyan-300 sm:px-2.5 sm:py-1 sm:text-xs">
-            {modeInfo.short}
-            {isAuction
-              ? `${settings.auctionSubMode === 'nomination' ? '·호명' : '·랜덤'}${
-                  isBlindAuction ? '·비밀' : ''
-                }`
-              : ''}
-          </span>
+      {/* TOP TURN / STATUS BANNER — Ultra-compact on mobile so picking & bidding fit in 1 screen! */}
+      <div className="mb-2 flex flex-col gap-1.5 rounded-2xl border border-slate-700/90 bg-[#121727]/95 px-2.5 py-2 shadow-xl sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3">
+        <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-initial sm:gap-2.5">
+            <span className="shrink-0 whitespace-nowrap rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-black text-cyan-300 sm:px-2.5 sm:py-1 sm:text-xs">
+              {modeInfo.short}
+              {isAuction
+                ? `${settings.auctionSubMode === 'nomination' ? '·호명' : '·랜덤'}${
+                    isBlindAuction ? '·비밀' : ''
+                  }`
+                : ''}
+            </span>
 
-          {stage === 'scouting' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-black text-amber-300 sm:text-sm">
-                🔍 스카우팅 타임 (⭐ 찜 가능)
-              </span>
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={() => handleStageAdvance('drafting')}
-                  className="flex items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow hover:brightness-110 sm:px-4"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>드래프트 시작!</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-wrap items-center justify-between gap-2 sm:flex-initial sm:gap-2.5">
-              <div className="flex min-w-0 items-center gap-2">
-                {activeTeam && <AgencyLogo agency={activeTeam.agency} size={28} />}
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 sm:text-xs">
+            {stage === 'scouting' ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-black text-amber-300 sm:text-sm">
+                  🔍 스카우팅 (⭐찜)
+                </span>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => handleStageAdvance('drafting')}
+                    className="flex items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-2.5 py-1 text-[11px] font-black text-slate-950 shadow hover:brightness-110 sm:px-4 sm:py-1.5 sm:text-xs"
+                  >
+                    <Play className="h-3 w-3 fill-current" />
+                    <span>시작!</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+                {activeTeam && (
+                  <div className="hidden sm:block">
+                    <AgencyLogo agency={activeTeam.agency} size={28} />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 sm:text-xs">
                     <span className="whitespace-nowrap">
                       {isAuction
                         ? `${picks.length}/${totalSlots}`
@@ -1097,7 +1102,7 @@ export default function DraftArena({
                     </span>
                     {(!isAuction || isAiNominationTurn) && timeLeft > 0 && (
                       <span
-                        className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 font-black ${
+                        className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 py-0.5 font-black ${
                           !activeTeam?.isAi && timeLeft <= 5
                             ? 'bg-rose-500/25 text-rose-300 animate-pulse'
                             : activeTeam?.isAi
@@ -1105,12 +1110,23 @@ export default function DraftArena({
                               : 'bg-slate-800 text-cyan-300'
                         }`}
                       >
-                        <Timer className="h-3 w-3" />
+                        <Timer className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                         {activeTeam?.isAi ? `AI ${timeLeft}s` : `${timeLeft}s`}
                       </span>
                     )}
+                    <span className="truncate font-black text-white sm:hidden">
+                      {isAuction
+                        ? lotIdol
+                          ? `${lotIdol.name} 경매`
+                          : isMyNominationTurn
+                            ? '📢 내 호명!'
+                            : `🤖 ${activeTeam?.name}`
+                        : isMyStandardTurn
+                          ? `🔥 내 차례!`
+                          : `🤖 ${activeTeam?.name}`}
+                    </span>
                   </div>
-                  <div className="truncate text-xs font-black text-white sm:text-sm">
+                  <div className="hidden truncate text-xs font-black text-white sm:block sm:text-sm">
                     {isAuction
                       ? lotIdol
                         ? isBlindAuction
@@ -1125,31 +1141,31 @@ export default function DraftArena({
                   </div>
                 </div>
               </div>
+            )}
+          </div>
 
-              {(isAiStandardTurn || isAiNominationTurn) && (
-                <button
-                  type="button"
-                  onClick={handleProceedAiTurnNow}
-                  className="animate-pulse-glow flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-400 to-cyan-400 px-3 py-1.5 text-[11px] font-black text-slate-950 shadow-lg transition hover:brightness-110 sm:px-4 sm:py-2 sm:text-xs"
-                >
-                  <FastForward className="h-3.5 w-3.5 fill-current" />
-                  <span className="sm:hidden">AI 바로 진행</span>
-                  <span className="hidden sm:inline">다 골랐어요 · AI 바로 진행</span>
-                </button>
-              )}
-            </div>
+          {(isAiStandardTurn || isAiNominationTurn) && (
+            <button
+              type="button"
+              onClick={handleProceedAiTurnNow}
+              className="animate-pulse-glow flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-400 to-cyan-400 px-2.5 py-1 text-[10px] font-black text-slate-950 shadow-lg transition hover:brightness-110 sm:px-4 sm:py-2 sm:text-xs"
+            >
+              <FastForward className="h-3 w-3 fill-current sm:h-3.5 sm:w-3.5" />
+              <span className="sm:hidden">AI 진행</span>
+              <span className="hidden sm:inline">다 골랐어요 · AI 바로 진행</span>
+            </button>
           )}
         </div>
 
-        {/* Right Controls — Single horizontal strip, zero vertical wrap */}
-        <div className="flex items-center justify-between gap-1.5 sm:justify-end sm:gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Right Controls — Compact horizontal strip */}
+        <div className="flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1.5 sm:justify-end sm:gap-2 sm:border-t-0 sm:pt-0">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowBoard(true)}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-2.5 py-1.5 text-[11px] font-extrabold text-slate-200 hover:border-cyan-400 hover:text-white sm:px-3 sm:py-2 sm:text-xs"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 bg-[#182036] px-2 py-1 text-[10px] font-extrabold text-slate-200 hover:border-cyan-400 hover:text-white sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs"
             >
-              <LayoutGrid className="h-3.5 w-3.5 text-cyan-300" />
+              <LayoutGrid className="h-3 w-3 text-cyan-300 sm:h-3.5 sm:w-3.5" />
               <span>전체 보드</span>
             </button>
 
@@ -1158,33 +1174,33 @@ export default function DraftArena({
                 type="button"
                 disabled={!picks.length}
                 onClick={handleUndoLastPick}
-                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-35 sm:px-3 sm:py-2 sm:text-xs"
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-35 sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs"
               >
-                <Undo2 className="h-3.5 w-3.5" />
+                <Undo2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 <span className="sm:hidden">취소</span>
                 <span className="hidden sm:inline">직전 픽 취소</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={toggleMute}
-              className="shrink-0 rounded-xl border border-slate-600 bg-[#182036] p-1.5 text-slate-200 hover:border-cyan-400 sm:p-2"
+              className="shrink-0 rounded-lg border border-slate-600 bg-[#182036] p-1 text-slate-200 hover:border-cyan-400 sm:rounded-xl sm:p-2"
               title={muted ? '효과음 켜기' : '효과음 음소거'}
             >
               {muted ? (
-                <VolumeX className="h-4 w-4 text-rose-400" />
+                <VolumeX className="h-3.5 w-3.5 text-rose-400 sm:h-4 sm:w-4" />
               ) : (
-                <Volume2 className="h-4 w-4 text-cyan-300" />
+                <Volume2 className="h-3.5 w-3.5 text-cyan-300 sm:h-4 sm:w-4" />
               )}
             </button>
 
             <button
               type="button"
               onClick={onExitToLobby}
-              className="shrink-0 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-400 hover:border-rose-400 hover:text-rose-200 sm:px-3 sm:py-2 sm:text-xs"
+              className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-bold text-slate-400 hover:border-rose-400 hover:text-rose-200 sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs"
             >
               나가기
             </button>
@@ -1192,8 +1208,8 @@ export default function DraftArena({
         </div>
       </div>
 
-      {/* MOBILE ONE-SCREEN 3-TAB BAR (Hidden on lg+ desktop where sidebar sits side-by-side) */}
-      <div className="mb-2.5 grid grid-cols-3 gap-1.5 lg:hidden">
+      {/* MOBILE ONE-SCREEN 3-TAB BAR */}
+      <div className="mb-2 grid grid-cols-3 gap-1.5 lg:hidden">
         {[
           { id: 'pool', label: `🃏 후보 (${filteredCandidates.length})` },
           { id: 'myteam', label: `⭐ 내 전력·찜 (${activeWishlistIdols.length})` },
@@ -1203,7 +1219,7 @@ export default function DraftArena({
             key={t.id}
             type="button"
             onClick={() => setMobileTab(t.id)}
-            className={`whitespace-nowrap rounded-xl border py-2 text-[11px] font-black transition ${
+            className={`whitespace-nowrap rounded-xl border py-1.5 text-[11px] font-black transition ${
               mobileTab === t.id
                 ? 'border-cyan-400 bg-cyan-500/20 text-white shadow'
                 : 'border-slate-700/80 bg-[#141b2e] text-slate-400'
@@ -1215,22 +1231,22 @@ export default function DraftArena({
       </div>
 
       {/* MAIN 2-COLUMN ARENA LAYOUT */}
-      <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-2.5 sm:gap-4 lg:grid-cols-12">
         {/* LEFT (8 cols): AUCTION BLOCK + MULTI-FILTER BAR + CANDIDATE GRID */}
         <div
-          className={`space-y-2.5 sm:space-y-4 lg:col-span-8 xl:col-span-9 ${
+          className={`space-y-2 sm:space-y-4 lg:col-span-8 xl:col-span-9 ${
             mobileTab !== 'pool' ? 'hidden lg:block' : 'block'
           }`}
         >
-          {/* LIVE AUCTION STAGE PANEL — Compact on mobile, hero-sized on desktop */}
+          {/* LIVE AUCTION STAGE PANEL — Fits 100% INSIDE ONE MOBILE SCREEN with side-by-side photo+bid! */}
           {stage === 'drafting' && isAuction && (
-            <div className="min-h-[210px] rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-[#1b233d] via-[#13192b] to-[#261832] p-3 shadow-[0_0_32px_rgba(251,191,36,0.2)] sm:min-h-[350px] sm:p-6">
+            <div className="rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-[#1b233d] via-[#13192b] to-[#261832] p-2.5 shadow-[0_0_32px_rgba(251,191,36,0.2)] sm:min-h-[350px] sm:p-6">
               {!lotIdol ? (
-                <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 text-center sm:min-h-[300px] sm:gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-500/15 text-amber-300 sm:h-14 sm:w-14">
-                    <Gavel className="h-5 w-5 animate-bounce sm:h-7 sm:w-7" />
+                <div className="flex min-h-[115px] flex-col items-center justify-center gap-1.5 text-center sm:min-h-[300px] sm:gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-300 sm:h-14 sm:w-14 sm:rounded-2xl">
+                    <Gavel className="h-4 w-4 animate-bounce sm:h-7 sm:w-7" />
                   </div>
-                  <div className="text-sm font-black text-white sm:text-lg">
+                  <div className="text-xs font-black text-white sm:text-lg">
                     {isMyNominationTurn
                       ? '📢 내 호명 차례! 아래 후보에서 경매 멤버를 선택하세요'
                       : settings.auctionSubMode === 'random'
@@ -1242,27 +1258,77 @@ export default function DraftArena({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 items-start gap-3 sm:gap-6 xl:grid-cols-12">
-                  {/* Lot PhotoCard + Live 5-Stat Strip */}
-                  <div className="space-y-2 xl:col-span-5">
-                    <div className="mx-auto max-w-[270px] sm:max-w-none">
+                <div className="grid grid-cols-1 items-start gap-2.5 sm:gap-6 xl:grid-cols-12">
+                  {/* MOBILE COMPACT TOP ROW (Photo Left + Name/Bid/Timer Right!) & DESKTOP LEFT COL */}
+                  <div className="grid grid-cols-12 items-center gap-2 sm:block sm:space-y-2 xl:col-span-5">
+                    <div className="col-span-6 sm:col-span-12">
                       <PhotoCard
                         idol={lotIdol}
                         liveMaster={liveMaster}
                         onInspect={onInspect}
+                        compact
                         priceTag={
                           isBlindAuction && !auction.blindRevealed ? '???' : auction.currentBid
                         }
                       />
                     </div>
-                    <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
+
+                    {/* Mobile-only compact Name + Timer + Current Bid right beside the photo! */}
+                    <div className="col-span-6 flex flex-col justify-between gap-1.5 sm:hidden">
+                      <div className="flex items-start justify-between gap-1">
+                        <div className="min-w-0">
+                          <div className="truncate text-[10px] font-black text-amber-300">
+                            {isBlindAuction ? '🕵️ 비밀 입찰' : '🔨 실시간 경매'}
+                          </div>
+                          <div className="truncate text-sm font-black text-white">
+                            {lotIdol.name}{' '}
+                            <span className="text-[11px] text-cyan-300">{lotIdol.ovr}</span>
+                          </div>
+                          <div className="truncate text-[10px] font-bold text-slate-400">
+                            {lotIdol.group}
+                          </div>
+                        </div>
+                        <div
+                          className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border-2 font-black ${
+                            auction.countdown <= 3
+                              ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
+                              : 'border-amber-400 bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          <span className="text-base leading-none">{auction.countdown}</span>
+                          <span className="text-[8px]">SEC</span>
+                        </div>
+                      </div>
+
+                      {!isBlindAuction && (
+                        <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950/80 px-2 py-1.5">
+                          <div>
+                            <div className="text-[9px] font-bold text-slate-400">최고가</div>
+                            <div className="font-mono text-lg font-black leading-none text-amber-300">
+                              {auction.currentBid}P
+                            </div>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <div className="text-[9px] font-bold text-slate-400">최고 입찰</div>
+                            <div className="truncate text-[10px] font-black text-white">
+                              {highestBidderTeam ? highestBidderTeam.name : '대기'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 5-Stat Strip (Full 12 cols on mobile below photo+bid row) */}
+                    <div className="col-span-12 grid grid-cols-5 gap-1 sm:gap-1.5">
                       {STAT_META.map((s) => (
                         <div
                           key={s.key}
-                          className="rounded-lg border border-slate-700/80 bg-slate-950/75 py-1 text-center sm:rounded-xl sm:py-1.5"
+                          className="rounded-lg border border-slate-700/80 bg-slate-950/75 py-0.5 text-center sm:rounded-xl sm:py-1.5"
                         >
-                          <div className="text-[9px] font-bold text-slate-400 sm:text-[10px]">{s.label}</div>
-                          <div className="text-xs font-black sm:text-sm" style={{ color: s.color }}>
+                          <div className="text-[8.5px] font-bold text-slate-400 sm:text-[10px]">
+                            {s.label}
+                          </div>
+                          <div className="text-[11px] font-black sm:text-sm" style={{ color: s.color }}>
                             {lotIdol.stats[s.key]}
                           </div>
                         </div>
@@ -1270,9 +1336,10 @@ export default function DraftArena({
                     </div>
                   </div>
 
-                  {/* Enlarged Bidding Area (Open OR Blind) */}
-                  <div className="space-y-4 xl:col-span-4">
-                    <div className="flex items-center justify-between gap-2">
+                  {/* Bidding Area (Open OR Blind) */}
+                  <div className="space-y-2 sm:space-y-4 xl:col-span-4">
+                    {/* Desktop-only Name + Countdown Header (already shown beside photo on mobile!) */}
+                    <div className="hidden items-center justify-between gap-2 sm:flex">
                       <div>
                         <div className="flex items-center gap-1.5 text-xs font-black text-amber-300">
                           {isBlindAuction ? (
@@ -1424,7 +1491,8 @@ export default function DraftArena({
                     ) : (
                       /* OPEN LIVE AUCTION UI */
                       <>
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-950/75 px-5 py-4">
+                        {/* Desktop-only Big Bid Box (already compact beside photo on mobile!) */}
+                        <div className="hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-950/75 px-5 py-4 sm:flex">
                           <div>
                             <div className="text-xs font-bold text-slate-400">현재 최고 입찰가</div>
                             <div className="text-4xl font-black text-amber-300">
@@ -1505,9 +1573,9 @@ export default function DraftArena({
                                 type="button"
                                 disabled={isLeading || hasPassed || myFull}
                                 onClick={() => passAuctionLot(myTeam)}
-                                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 py-2.5 text-xs font-extrabold text-slate-300 hover:border-rose-400 disabled:opacity-35"
+                                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 py-2 text-xs font-extrabold text-slate-300 hover:border-rose-400 disabled:opacity-35 sm:py-2.5"
                               >
-                                <SkipForward className="h-4 w-4" />
+                                <SkipForward className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                 <span>{hasPassed ? '입찰 포기됨 (패스)' : '이번 매물 패스하기'}</span>
                               </button>
                             </div>
@@ -1517,8 +1585,22 @@ export default function DraftArena({
                     )}
                   </div>
 
+                  {/* Mobile 1-line toggle for Max-Bid & Bid History (keeps entire auction inside 1 phone screen!) */}
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileAuctionDetails((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-700/80 bg-slate-950/70 px-3 py-1.5 text-[11px] font-black text-cyan-300 xl:hidden"
+                  >
+                    <span>💰 구단별 잔여·최대입찰 & 입찰 기록</span>
+                    <span>{showMobileAuctionDetails ? '접기 ▴' : '펼치기 ▾'}</span>
+                  </button>
+
                   {/* 2-4: AUCTION BID HISTORY + ALL CLUBS MAX-BID POWER COMPARISON */}
-                  <div className="space-y-3 rounded-2xl border border-slate-700/80 bg-slate-950/65 p-3.5 xl:col-span-3">
+                  <div
+                    className={`space-y-3 rounded-2xl border border-slate-700/80 bg-slate-950/65 p-3 sm:p-3.5 xl:col-span-3 xl:block ${
+                      showMobileAuctionDetails ? 'block' : 'hidden'
+                    }`}
+                  >
                     <div>
                       <div className="text-xs font-black text-cyan-300">
                         💰 구단별 최대 입찰 가능액
@@ -1770,14 +1852,16 @@ export default function DraftArena({
             </div>
           </div>
 
-          {/* CANDIDATE PHOTO CARDS GRID — Smooth 60fps 2-col or 3-col compact grid on mobile! */}
+          {/* CANDIDATE PHOTO CARDS GRID — Fits cleanly inside 1 mobile viewport without page overflow! */}
           <div
             className={`mobile-scroll grid gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2 sm:gap-3 sm:pr-1 md:grid-cols-3 xl:grid-cols-4 ${
               mobileCols === 3 ? 'grid-cols-3' : 'grid-cols-2'
             } ${
               isAuction && stage === 'drafting'
-                ? 'max-h-[42vh] sm:max-h-[34vh]'
-                : 'max-h-[64vh] sm:max-h-[65vh]'
+                ? lotIdol
+                  ? 'max-h-[28dvh] sm:max-h-[34vh]'
+                  : 'max-h-[46dvh] sm:max-h-[34vh]'
+                : 'max-h-[calc(100dvh-295px)] sm:max-h-[65vh]'
             }`}
           >
             {filteredCandidates.map((idol) => {
