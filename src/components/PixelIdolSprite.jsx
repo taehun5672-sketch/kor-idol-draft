@@ -998,19 +998,6 @@ function buildMcBuffer({ pose = 'announce', holdingTrophy = true, frame = 0 }) {
   rect(buf, cx + 11, hy + 5, 3, 3, '#1e293b');
   rect(buf, cx + 22, hy + 5, 3, 3, '#1e293b');
 
-  // Extra golden sparkle pixels when this idol triggers a Live Stage Bonus!
-  if (bonusActive) {
-    const sp = f % 2 === 0 ? 0 : -1;
-    px(buf, cx + 4, hy + 2 + sp, '#fde047');
-    px(buf, cx + 3, hy + 3 + sp, '#ffffff');
-    px(buf, cx + 5, hy + 3 + sp, '#ffffff');
-    px(buf, cx + 4, hy + 4 + sp, '#fde047');
-    px(buf, cx + 32, hy + 1 - sp, '#fde047');
-    px(buf, cx + 31, hy + 2 - sp, '#ffffff');
-    px(buf, cx + 33, hy + 2 - sp, '#ffffff');
-    px(buf, cx + 32, hy + 3 - sp, '#fde047');
-  }
-
   return applyOutline(buf, INK);
 }
 
