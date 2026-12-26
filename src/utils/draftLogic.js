@@ -1,10 +1,115 @@
 import { IDOLS, IDOL_MAP, STAT_META } from '../data/idols';
 import { detectHiddenChemistries } from '../data/seasonContent';
 
-// Auction anti-pass-abuse limits
+// Auction anti-pass-abuse limits & Idol Agency Trust Preference System!
 export const SOLO_FINALE_PASS_CAP = 2;
 export function getAuctionPassLimit(rounds = 5) {
   return Math.max(4, Math.min(7, Number(rounds) || 5));
+}
+
+/**
+ * Escalating Idol Preference Penalty as a club's Agency Trust drops from repeated passes:
+ * - 0 passes (100%): 0P penalty — fair competition
+ * - 1 pass:  -5P effective handicap — identical offers go to the higher-trust rival agency!
+ * - 2 passes: -20P effective handicap — within 20P close margin, idol picks rival agency!
+ * - 3 passes: -40P effective handicap — within 40P margin, idol picks rival agency!
+ * - 4+ passes: -70P effective handicap — severe distrust; must outbid rival by 80P+!
+ */
+export function getAgencyTrustInfo(passUsed = 0, maxPassLimit = 5) {
+  const used = Math.max(0, Number(passUsed) || 0);
+  const cap = Math.max(1, Number(maxPassLimit) || 5);
+  const rem = Math.max(0, cap - used);
+  const trustPct = Math.max(0, Math.min(100, Math.round((rem / cap) * 100)));
+
+  let penaltyP = 0;
+  let tierLabel = '최상';
+  let shortRule = '공정 경쟁 (페널티 0P)';
+  let colorClass = 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+
+  if (used === 0) {
+    penaltyP = 0;
+    tierLabel = '최상';
+    shortRule = '선호도 최상 (페널티 0P)';
+    colorClass = 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200';
+  } else if (used === 1) {
+    penaltyP = 5;
+    tierLabel = '양호';
+    shortRule = '동일 조건 시 타사 우선';
+    colorClass = 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200';
+  } else if (used === 2) {
+    penaltyP = 20;
+    tierLabel = '주의';
+    shortRule = '20P 근소 차면 타사 선택';
+    colorClass = 'border-amber-400/55 bg-amber-500/20 text-amber-200';
+  } else if (used === 3) {
+    penaltyP = 40;
+    tierLabel = '경고';
+    shortRule = '40P 이내 차이면 타사 선택';
+    colorClass = 'border-orange-400/60 bg-orange-500/20 text-orange-200';
+  } else {
+    penaltyP = 70;
+    tierLabel = '위기';
+    shortRule = '70P 이내 차이면 타사 선택!';
+    colorClass = 'border-rose-400/70 bg-rose-500/25 text-rose-200 animate-pulse';
+  }
+
+  return { used, rem, cap, trustPct, penaltyP, tierLabel, shortRule, colorClass };
+}
+
+/**
+ * Resolve the TRUE idol-preferred auction winner factoring in each club's Agency Trust penalty!
+ * - `bidsByTeam`: { [teamId]: nominalBidAmount }
+ * - `passUsedMap`: { [teamId]: passCount }
+ * Higher `effectiveBid = nominalBid - penaltyP` wins; ties favor lower `penaltyP` (higher trust).
+ */
+export function resolveEffectiveAuctionWinner(bidsByTeam = {}, passUsedMap = {}, maxPassLimit = 5) {
+  const entries = Object.entries(bidsByTeam || {})
+    .map(([teamId, amt]) => {
+      const nominal = Number(amt) || 0;
+      const trust = getAgencyTrustInfo(passUsedMap?.[teamId] || 0, maxPassLimit);
+      return {
+        teamId,
+        nominal,
+        penaltyP: trust.penaltyP,
+        trustPct: trust.trustPct,
+        effective: nominal - trust.penaltyP
+      };
+    })
+    .filter((e) => e.nominal >= 10);
+
+  if (!entries.length) {
+    return {
+      winnerId: null,
+      winnerNominal: 0,
+      winnerEffective: 0,
+      topNominalId: null,
+      topNominal: 0,
+      wasTrustUpset: false,
+      gapP: 0,
+      ranked: []
+    };
+  }
+
+  const byNominal = [...entries].sort((a, b) => b.nominal - a.nominal || a.penaltyP - b.penaltyP);
+  const byEffective = [...entries].sort(
+    (a, b) => b.effective - a.effective || a.penaltyP - b.penaltyP || b.nominal - a.nominal
+  );
+
+  const winner = byEffective[0];
+  const topNominal = byNominal[0];
+  const wasTrustUpset = winner.teamId !== topNominal.teamId;
+  const gapP = Math.max(0, topNominal.nominal - winner.nominal);
+
+  return {
+    winnerId: winner.teamId,
+    winnerNominal: winner.nominal,
+    winnerEffective: winner.effective,
+    topNominalId: topNominal.teamId,
+    topNominal: topNominal.nominal,
+    wasTrustUpset,
+    gapP,
+    ranked: byEffective
+  };
 }
 
 // Precompute real group sizes from our 206-idol DB for Mystery Idol Auction clues

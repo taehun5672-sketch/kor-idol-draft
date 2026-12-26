@@ -475,11 +475,35 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 <div className="font-black text-amber-300">📌 경매 소속사 신뢰도 · 최대 입찰가 & 핵심 규정</div>
                 <ul className="mt-2 list-disc space-y-1.5 pl-4">
                   <li>
-                    <strong className="text-pink-300">💖 소속사 신뢰도 & 패스 제한</strong>: 매물을 계속
-                    패스(거절)하면 소속사에 대한 아이돌들의 신뢰·선호도가 하락합니다(라운드당 최대{' '}
-                    <strong className="text-white">4~7회</strong>). 특히{' '}
-                    <strong className="text-rose-300">타 구단이 모두 결성된 뒤 혼자만 남으면 최대 2회</strong>로
-                    기회가 제한되며, 신뢰도가 0%가 된 상태에서 영입을 못 하면{' '}
+                    <strong className="text-pink-300">💖 소속사 신뢰도 & 단계별 아이돌 선호도 페널티</strong>:
+                    경매에서 패스를 누적할수록 아이돌들이 타 소속사를 선호하게 되어 <strong className="text-white">체감 입찰가 페널티</strong>가 점점 커집니다!
+                    <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                      <div className="rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-2 py-1 text-[10.5px]">
+                        <div className="font-black text-emerald-300">패스 0회</div>
+                        <div>공정 경쟁 (0P)</div>
+                      </div>
+                      <div className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2 py-1 text-[10.5px]">
+                        <div className="font-black text-cyan-300">패스 1회</div>
+                        <div>동점 시 타사 우선</div>
+                      </div>
+                      <div className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-1 text-[10.5px]">
+                        <div className="font-black text-amber-300">패스 2회</div>
+                        <div>20P 근소 차 타사행</div>
+                      </div>
+                      <div className="rounded-lg border border-orange-400/40 bg-orange-500/10 px-2 py-1 text-[10.5px]">
+                        <div className="font-black text-orange-300">패스 3회</div>
+                        <div>40P 차이까지 타사행</div>
+                      </div>
+                      <div className="col-span-2 rounded-lg border border-rose-400/50 bg-rose-500/15 px-2 py-1 text-[10.5px] sm:col-span-1">
+                        <div className="font-black text-rose-200">패스 4회+</div>
+                        <div>70P 차이까지 타사행!</div>
+                      </div>
+                    </div>
+                  </li>
+                  <li>
+                    <strong className="text-rose-300">🚨 단독 잔여 마감 & 데뷔 무산</strong>: 타 구단이
+                    모두 결성된 뒤 혼자만 남으면 <strong className="text-white">최대 2회</strong>만 추가
+                    패스 가능하며, 신뢰도 0% 상태에서 영입을 못 하면{' '}
                     <strong className="text-rose-200">💔 아이돌 보이콧으로 데뷔 무산(DEBUT FAILED)</strong>됩니다!
                   </li>
                   <li>
@@ -613,8 +637,8 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 },
                 {
                   icon: Gavel,
-                  q: '경매에서 계속 패스하면 왜 데뷔가 무산되나요?',
-                  a: '타 구단이 모두 멤버를 꾸린 뒤 혼자서 무한 패스로 S급 매물만 골라내는 것을 막기 위해 [💖 소속사 신뢰도]가 도입되었습니다. 패스를 반복하면 아이돌들의 소속사 선호도가 떨어지며, 단독 잔여 시 최대 2회 안에 영입하지 못하면 아이돌 보이콧으로 데뷔가 무산됩니다!'
+                  q: '경매에서 계속 패스하면 어떤 불이익이 생기나요?',
+                  a: '패스가 쌓일수록 아이돌들의 소속사 선호도가 떨어져 [동점 시 타사 우선(1회) → 20P 근소 차 타사행(2회) → 40P(3회) → 70P(4회+)]까지 체감 입찰가 페널티가 커집니다! 공개 경매와 비밀 입찰 모두 적용되며, 단독 잔여 시 최대 2회 안에 영입하지 못하면 아이돌 보이콧으로 데뷔가 무산됩니다.'
                 },
                 {
                   icon: Sparkles,
