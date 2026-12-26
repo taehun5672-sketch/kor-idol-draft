@@ -39,6 +39,7 @@ export default function LobbyFlow({
   liveMaster,
   onInspect,
   onOpenDex,
+  onOpenGuide,
   onStartLocalDraft,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
@@ -52,7 +53,6 @@ export default function LobbyFlow({
   // 3-step flow: 1 = Title Main, 2 = Mode Selection, 3 = Rules & Club Setup
   const [step, setStep] = useState(1);
   const [showJoinModal, setShowJoinModal] = useState(false);
-  const [showRulebook, setShowRulebook] = useState(false);
 
   // Step 2: Environment + Draft Mode
   const [playType, setPlayType] = useState('local'); // 'local' | 'online'
@@ -388,8 +388,19 @@ export default function LobbyFlow({
             </button>
           </div>
 
-          {/* Compact Encyclopedia & Rulebook Triggers */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
+          {/* Compact Tutorial, Encyclopedia & Rulebook Triggers */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3.5">
+            {onOpenGuide && (
+              <button
+                type="button"
+                onClick={() => onOpenGuide('tutorial')}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300 transition hover:text-amber-200"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>🎮 5단계 튜토리얼 · 게임 가이드</span>
+              </button>
+            )}
+            <span className="text-slate-700">·</span>
             {onOpenDex && (
               <button
                 type="button"
@@ -401,14 +412,16 @@ export default function LobbyFlow({
               </button>
             )}
             <span className="text-slate-700">·</span>
-            <button
-              type="button"
-              onClick={() => setShowRulebook(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 transition hover:text-cyan-300"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>KOR 2026 공식 드래프트 룰북 보기</span>
-            </button>
+            {onOpenGuide && (
+              <button
+                type="button"
+                onClick={() => onOpenGuide('formula')}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-cyan-300"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+                <span>시너지 · 4대 음방 점수 공식</span>
+              </button>
+            )}
           </div>
 
           {/* 4 Representative PhotoCards Showcase */}
@@ -951,56 +964,6 @@ export default function LobbyFlow({
               {joining ? '참가 확인 중...' : '방 입장하기'}
             </button>
           </form>
-        </div>
-      )}
-
-      {/* OFFICIAL KOR RULEBOOK MODAL */}
-      {showRulebook && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-          onClick={() => setShowRulebook(false)}
-        >
-          <div
-            className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-600 bg-[#121727] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-700 pb-3">
-              <h3 className="text-lg font-black text-white">📖 KOR 2026 공식 드래프트 룰북</h3>
-              <button
-                type="button"
-                onClick={() => setShowRulebook(false)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-300">
-              <div className="rounded-xl border border-slate-700/80 bg-[#181f33] p-3.5">
-                <div className="font-black text-cyan-300">1. 4가지 공식 드래프트 방식</div>
-                <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                  <li><strong>A. 스네이크</strong>: 1→N 정순, 다음 라운드 N→1 역순 반복</li>
-                  <li><strong>B. 3R 리버스 스네이크</strong>: 1R 정순, 2R 역순, 3R 역순 이후 4R부터 스네이크</li>
-                  <li><strong>C. 포인트 경매</strong>: 팀당 1,000P 예산으로 랜덤 매물 또는 순번별 직접 호명(시작가 10P) 실시간 입찰</li>
-                  <li><strong>D. 매 라운드 랜덤</strong>: 매 라운드 지명 순번을 새롭게 추첨</li>
-                </ul>
-              </div>
-              <div className="rounded-xl border border-slate-700/80 bg-[#181f33] p-3.5">
-                <div className="font-black text-pink-300">2. 포지션 자동 배정 & 공식 시상식</div>
-                <p className="mt-1">
-                  드래프트 종료 후 각 구단 로스터의 5대 능력치(보컬·댄스·비주얼·퍼포먼스/랩·예능/매력)를 분석해{' '}
-                  <strong>센터·메인보컬·메인댄서·메인래퍼·예능 에이스·리더</strong> 6대 포지션을 자동 배정하고,
-                  KOR 6개 부문 공식 시상식과 구단 간 5각 레이더 차트 비교를 제공합니다.
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-700/80 bg-[#181f33] p-3.5">
-                <div className="font-black text-amber-300">3. 사후 1:1 트레이드 & 포스터 저장</div>
-                <p className="mt-1">
-                  드래프트 종료 후 구단 간 1:1 트레이드를 진행하면 포스터·팀 OVR·레이더 차트·시상식 결과가
-                  즉시 재계산되며, 최종 KOR 로스터 포스터를 고화질 PNG 1장으로 저장할 수 있습니다.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>

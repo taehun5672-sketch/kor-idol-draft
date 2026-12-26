@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked } from 'lucide-react';
+import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen } from 'lucide-react';
 import {
   createOnlineRoom,
   ensureAnonymousAuth,
@@ -19,6 +19,7 @@ const DraftArena = lazy(() => import('./pages/DraftArena'));
 const ResultBoard = lazy(() => import('./pages/ResultBoard'));
 const AdminPhotoModal = lazy(() => import('./components/AdminPhotoModal'));
 const IdolDexModal = lazy(() => import('./components/IdolDexModal'));
+const GuideModal = lazy(() => import('./components/GuideModal'));
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -55,7 +56,22 @@ export default function App() {
 
   // Read-only modals (available in BOTH Admin & Play-Only ?play=1 modes)
   const [showDexModal, setShowDexModal] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [guideInitialTab, setGuideInitialTab] = useState('tutorial');
+  const [guideSeen, setGuideSeen] = useState(() => {
+    try {
+      return localStorage.getItem('kor_draft_guide_seen') === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [inspectedIdol, setInspectedIdol] = useState(null);
+
+  const openGuide = (tab = 'tutorial') => {
+    setGuideInitialTab(tab);
+    setShowGuideModal(true);
+    setGuideSeen(true);
+  };
 
   // Game Session State (Local OR Online)
   const [localGame, setLocalGame] = useState(null); // { phase: 'arena'|'result', settings, teams, picks, ... }
@@ -417,6 +433,19 @@ export default function App() {
               <span>{authReady ? 'KOR LIVE' : '연결 중...'}</span>
             </div>
 
+            {/* Always-Accessible Tutorial & Guide Button — available on EVERY screen & ?play=1 mode */}
+            <button
+              type="button"
+              onClick={() => openGuide('tutorial')}
+              className="relative flex items-center gap-1.5 rounded-xl border border-amber-400/55 bg-amber-500/15 px-3 py-1.5 text-xs font-black text-amber-200 transition hover:border-amber-300 hover:bg-amber-500/25 hover:text-white"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+              <span>게임 가이드</span>
+              {!guideSeen && (
+                <span className="ml-0.5 flex h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+              )}
+            </button>
+
             {/* Encyclopedia (도감) Button — always accessible in BOTH Play Mode (?play=1) and Admin Mode */}
             <button
               type="button"
@@ -486,6 +515,7 @@ export default function App() {
               liveMaster={liveMaster}
               onInspect={setInspectedIdol}
               onOpenDex={() => setShowDexModal(true)}
+              onOpenGuide={openGuide}
               onStartLocalDraft={handleStartLocalDraft}
               onCreateOnlineRoom={handleCreateOnlineRoom}
               onJoinOnlineRoom={handleJoinOnlineRoom}
@@ -520,6 +550,17 @@ export default function App() {
           )}
         </Suspense>
       </main>
+
+      {/* Always-Accessible Tutorial & Guide Modal — available in Admin & ?play=1 modes */}
+      {showGuideModal && (
+        <Suspense fallback={null}>
+          <GuideModal
+            open={showGuideModal}
+            initialTab={guideInitialTab}
+            onClose={() => setShowGuideModal(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Read-Only Girl Group Encyclopedia (도감) — available in Admin & ?play=1 modes */}
       {showDexModal && (
