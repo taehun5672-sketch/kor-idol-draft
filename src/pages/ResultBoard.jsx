@@ -292,9 +292,14 @@ export default function ResultBoard({
     return map;
   });
 
-  // Curated fresh non-repeating 3-song shelf for the user to pick their debut song (+ Reroll!)
+  // Curated fresh non-repeating 3-song shelf — ALWAYS includes my team's initial song in slot #1 so selection matches!
   const [recommendedSongs, setRecommendedSongs] = useState(() => {
     const myConcept = brandingMap[myOwnedTeam?.id]?.conceptId || 'highteen';
+    const myInitSong = myOwnedTeam ? teamSongsMap[myOwnedTeam.id] : null;
+    if (myInitSong) {
+      const others = getFreshDebutSongOptions(myConcept, 2, new Set([myInitSong.id]));
+      return [myInitSong, ...others].slice(0, 3);
+    }
     return getFreshDebutSongOptions(myConcept, 3);
   });
 
@@ -1419,7 +1424,12 @@ export default function ResultBoard({
                               <span className="truncate text-xs font-black text-white">
                                 ♪ {song.title}
                               </span>
-                              {isConceptFit && (
+                              {isChosen && (
+                                <span className="shrink-0 rounded bg-pink-500 px-1.5 py-0.5 text-[9px] font-black text-white">
+                                  ✓ 선택
+                                </span>
+                              )}
+                              {!isChosen && isConceptFit && (
                                 <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-black text-emerald-300">
                                   찰떡
                                 </span>
@@ -1434,6 +1444,10 @@ export default function ResultBoard({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              // Listening to a debut song card immediately selects it too so the song you liked is ALWAYS the song that plays on stage!
+                              if (canEditSelectedTeam && previewSongId !== song.id) {
+                                selectTeamDebutSong(selectedTeam.id, song);
+                              }
                               toggleDebutSongPreview(song, selectedBranding.conceptId);
                             }}
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${

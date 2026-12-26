@@ -105,17 +105,23 @@ const YoutubeInstPlayer = forwardRef(function YoutubeInstPlayer(
     }
   };
 
-  const armPlaybackWatchdog = (ytId) => {
+  const armPlaybackWatchdog = (ytId, sec = 42) => {
     clearWatchdog();
     watchdogRef.current = setTimeout(() => {
       const p = playerRef.current;
       if (!p || !readyRef.current || !propsRef.current.playing) return;
       if (lastVideoRef.current !== ytId) return;
       try {
+        // Guard against YouTube playing a stale preloaded video ID instead of the requested song!
+        const loadedId = p.getVideoData?.()?.video_id;
+        if (loadedId && loadedId !== ytId) {
+          p.loadVideoById?.({ videoId: ytId, startSeconds: sec || 42 });
+          return;
+        }
         const st = p.getPlayerState?.();
         if (st === 1 || st === 3) return; // Playing or buffering smoothly!
-        // Retry play once if stalled
-        p.playVideo?.();
+        // Retry load/play once if stalled
+        p.loadVideoById?.({ videoId: ytId, startSeconds: sec || 42 });
         watchdogRef.current = setTimeout(() => {
           if (!propsRef.current.playing || lastVideoRef.current !== ytId) return;
           try {
@@ -128,11 +134,11 @@ const YoutubeInstPlayer = forwardRef(function YoutubeInstPlayer(
           } catch {
             // ignore
           }
-        }, 1600);
+        }, 2000);
       } catch {
         // ignore
       }
-    }, 1800);
+    }, 3000);
   };
 
   const executePlayOnPlayer = (p, ytId, sec, rate) => {
@@ -147,15 +153,27 @@ const YoutubeInstPlayer = forwardRef(function YoutubeInstPlayer(
         p.unMute?.();
         p.setVolume?.(volPct);
       }
+
+      const currentLoadedId = p.getVideoData?.()?.video_id || lastVideoRef.current;
       lastVideoRef.current = ytId;
-      p.loadVideoById?.({
-        videoId: ytId,
-        startSeconds: sec || 42
-      });
-      p.setPlaybackRate?.(rate || 1);
-      p.playVideo?.();
+
+      if (currentLoadedId === ytId) {
+        // Same video already loaded -> seek cleanly and play
+        p.seekTo?.(sec || 42, true);
+        p.setPlaybackRate?.(rate || 1);
+        p.playVideo?.();
+      } else {
+        // Different video -> call ONLY loadVideoById (never follow with immediate playVideo(),
+        // which on Safari/iOS can accidentally resume the PREVIOUS/preloaded song!)
+        p.loadVideoById?.({
+          videoId: ytId,
+          startSeconds: sec || 42
+        });
+        p.setPlaybackRate?.(rate || 1);
+      }
+
       propsRef.current.onStatusChange?.('playing');
-      armPlaybackWatchdog(ytId);
+      armPlaybackWatchdog(ytId, sec || 42);
     } catch {
       // ignore
     }
@@ -321,14 +339,15 @@ const YoutubeInstPlayer = forwardRef(function YoutubeInstPlayer(
         return;
       }
 
-      if (lastVideoRef.current !== youtubeId) {
+      const loadedId = p.getVideoData?.()?.video_id || lastVideoRef.current;
+      if (lastVideoRef.current !== youtubeId || (loadedId && loadedId !== youtubeId)) {
         executePlayOnPlayer(p, youtubeId, startSec || 42, playbackRate || 1);
       } else {
         const st = p.getPlayerState?.();
         if (st !== 1 && st !== 3) {
           p.seekTo?.(startSec || 42, true);
           p.playVideo?.();
-          armPlaybackWatchdog(youtubeId);
+          armPlaybackWatchdog(youtubeId, startSec || 42);
         }
       }
     } catch {

@@ -542,22 +542,32 @@ export default function MusicShowStage({
   const performingTrack = performingEntry?.track || null;
   const performingSong = performingEntry?.song || null;
 
+  // Reset per-team synth fallback automatically whenever the performing team or show changes!
+  const [teamSynthFallback, setTeamSynthFallback] = useState(false);
+
+  useEffect(() => {
+    setTeamSynthFallback(false);
+  }, [stagePhase, performingIdx, activeShowId]);
+
+  const effectiveUseSynth = audioMode === 'synth' || teamSynthFallback || !performingSong?.youtubeId;
+
   // Manage audio: real YouTube K-POP Inst by default, or instant Web Audio 16-bit synth fallback!
   useEffect(() => {
     if (stagePhase !== 'performing' || !performingEntry) {
       sound.stopStageBgm();
       return;
     }
-    if (audioMode === 'synth' || !performingSong?.youtubeId) {
+    if (effectiveUseSynth) {
       sound.startStageBgm(performingEntry.conceptId, performingTrack);
     } else {
       sound.stopStageBgm();
     }
-  }, [stagePhase, performingIdx, audioMode, performingEntry, performingTrack, performingSong]);
+  }, [stagePhase, performingIdx, effectiveUseSynth, performingEntry, performingTrack]);
 
   const handleYoutubeFallback = useCallback(() => {
     if (stagePhase === 'performing' && performingEntry) {
-      setAudioMode('synth');
+      // Only fall back to synth for THIS team's stage (never permanently break subsequent teams' chosen Inst!)
+      setTeamSynthFallback(true);
       sound.startStageBgm(performingEntry.conceptId, performingTrack);
     }
   }, [stagePhase, performingEntry, performingTrack]);
@@ -973,7 +983,7 @@ export default function MusicShowStage({
         }
         youtubeId={performingSong?.youtubeId || ''}
         startSec={performingSong?.startSec || 42}
-        playing={stagePhase === 'performing' && audioMode === 'inst' && Boolean(performingSong?.youtubeId)}
+        playing={stagePhase === 'performing' && !effectiveUseSynth && Boolean(performingSong?.youtubeId)}
         playbackRate={playbackSpeed}
         muted={sound.muted}
         onFallbackNeeded={handleYoutubeFallback}
