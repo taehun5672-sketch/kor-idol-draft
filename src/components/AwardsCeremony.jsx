@@ -1,9 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, FastForward, Film, Play, RotateCcw, Sparkles, Trophy, X } from 'lucide-react';
+import {
+  ChevronRight,
+  FastForward,
+  Film,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X
+} from 'lucide-react';
 import { IDOL_MAP } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
 import { sound } from '../utils/sound';
 import PixelIdolSprite, { PixelMcSprite } from './PixelIdolSprite';
+import { loadYoutubeIframeApi } from './YoutubeInstPlayer';
 
 const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 
@@ -37,7 +49,7 @@ function resolveAwardFancam(award, liveMaster) {
     return {
       idol: award.winnerIdol,
       youtubeId: ytId,
-      startSec: 52,
+      startSec: 48,
       durationSec: 15
     };
   }
@@ -51,7 +63,7 @@ function resolveAwardFancam(award, liveMaster) {
       return {
         idol: m,
         youtubeId: ytId,
-        startSec: 52,
+        startSec: 48,
         durationSec: 15
       };
     }
@@ -294,12 +306,258 @@ export default function AwardsCeremony({
   const [activeFancam, setActiveFancam] = useState(null);
   const [fancamCountdown, setFancamCountdown] = useState(15);
   const [keepWatchingFull, setKeepWatchingFull] = useState(false);
+  const [fancamPlayState, setFancamPlayState] = useState('idle'); // 'idle' | 'loading' | 'playing' | 'paused' | 'error'
+  const [autoMutedFallback, setAutoMutedFallback] = useState(false);
   const fancamOpenedForIdxRef = useRef(-1);
+
+  // Persistent YouTube IFrame Player refs (zero-click automatic highlight playback!)
+  const ytHostRef = useRef(null);
+  const ytPlayerRef = useRef(null);
+  const ytReadyRef = useRef(false);
+  const ytWatchdogsRef = useRef([]);
+  const activeFancamRef = useRef(null);
+  activeFancamRef.current = activeFancam;
 
   const [flashPulse, setFlashPulse] = useState(false);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 640
   );
+
+  // Preload YouTube IFrame API immediately so highlight fancams launch with zero delay
+  useEffect(() => {
+    loadYoutubeIframeApi().catch(() => {});
+  }, []);
+
+  const clearYtWatchdogs = () => {
+    ytWatchdogsRef.current.forEach((id) => clearTimeout(id));
+    ytWatchdogsRef.current = [];
+  };
+
+  const triggerFancamPlayback = (player, fancam) => {
+    if (!player || !fancam?.youtubeId) return;
+    clearYtWatchdogs();
+
+    const shouldStartMuted = sound.muted || sound.instVolume <= 0.005;
+    const volPct = Math.round(sound.instVolume * 100);
+
+    try {
+      if (shouldStartMuted) {
+        player.mute?.();
+        player.setVolume?.(0);
+      } else {
+        player.unMute?.();
+        player.setVolume?.(volPct);
+      }
+      player.loadVideoById?.({
+        videoId: fancam.youtubeId,
+        startSeconds: fancam.startSec || 48
+      });
+      player.playVideo?.();
+    } catch {
+      // ignore
+    }
+
+    // Autoplay Recovery Watchdog: if browser (e.g. iOS Safari) blocks unmuted async autoplay,
+    // immediately fall back to muted autoplay so the video STILL plays with ZERO clicks!
+    const enforceAutoplay = () => {
+      const cur = activeFancamRef.current;
+      if (!cur || cur.youtubeId !== fancam.youtubeId) return;
+      try {
+        const st = player.getPlayerState?.();
+        if (st === 1) return; // Already playing smoothly!
+        // State -1 (unstarted), 2 (paused), 5 (cued), or stalled -> force muted autoplay!
+        player.mute?.();
+        player.playVideo?.();
+        if (!shouldStartMuted) {
+          setAutoMutedFallback(true);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    ytWatchdogsRef.current.push(
+      setTimeout(() => {
+        const cur = activeFancamRef.current;
+        if (!cur || cur.youtubeId !== fancam.youtubeId) return;
+        try {
+          const st = player.getPlayerState?.();
+          // Only fallback-mute early if browser actively rejected unmuted autoplay (not buffering/playing)
+          if (st !== 1 && st !== 3) {
+            enforceAutoplay();
+          }
+        } catch {
+          // ignore
+        }
+      }, 850),
+      setTimeout(() => {
+        const cur = activeFancamRef.current;
+        if (!cur || cur.youtubeId !== fancam.youtubeId) return;
+        try {
+          const st = player.getPlayerState?.();
+          if (st !== 1 && st !== 3) {
+            enforceAutoplay();
+          }
+        } catch {
+          // ignore
+        }
+      }, 2200)
+    );
+  };
+
+  // Mount/control persistent YT.Player whenever activeFancam opens or closes
+  useEffect(() => {
+    clearYtWatchdogs();
+
+    if (!activeFancam?.youtubeId) {
+      setFancamPlayState('idle');
+      setAutoMutedFallback(false);
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.pauseVideo?.();
+          ytPlayerRef.current.stopVideo?.();
+        } catch {
+          // ignore
+        }
+      }
+      return undefined;
+    }
+
+    setFancamPlayState('loading');
+    setAutoMutedFallback(false);
+
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      triggerFancamPlayback(ytPlayerRef.current, activeFancam);
+      return undefined;
+    }
+
+    let cancelled = false;
+    loadYoutubeIframeApi()
+      .then((YT) => {
+        if (cancelled || !ytHostRef.current) return;
+        if (ytPlayerRef.current) {
+          if (ytReadyRef.current && activeFancamRef.current) {
+            triggerFancamPlayback(ytPlayerRef.current, activeFancamRef.current);
+          }
+          return;
+        }
+
+        const mountNode = document.createElement('div');
+        mountNode.style.width = '100%';
+        mountNode.style.height = '100%';
+        ytHostRef.current.innerHTML = '';
+        ytHostRef.current.appendChild(mountNode);
+
+        ytPlayerRef.current = new YT.Player(mountNode, {
+          width: '100%',
+          height: '100%',
+          videoId: activeFancam.youtubeId,
+          playerVars: {
+            autoplay: 1,
+            controls: 1,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            enablejsapi: 1,
+            start: activeFancam.startSec || 48,
+            origin: window.location.origin
+          },
+          events: {
+            onReady: (e) => {
+              if (cancelled) return;
+              ytReadyRef.current = true;
+              if (activeFancamRef.current) {
+                triggerFancamPlayback(e.target, activeFancamRef.current);
+              }
+            },
+            onStateChange: (e) => {
+              if (!activeFancamRef.current) return;
+              if (e.data === 1) {
+                setFancamPlayState('playing');
+              } else if (e.data === 2) {
+                setFancamPlayState('paused');
+              } else if (e.data === 3) {
+                setFancamPlayState('loading');
+              } else if (e.data === 0) {
+                setFancamCountdown(0);
+                setFancamPlayState('paused');
+              }
+            },
+            onError: () => {
+              if (!activeFancamRef.current) return;
+              setFancamPlayState('error');
+            }
+          }
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setFancamPlayState('error');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFancam?.youtubeId, activeFancam?.startSec, activeFancam?.awardTitle]);
+
+  // Live volume sync with Dual Volume Mixer while watching fancam
+  useEffect(() => {
+    return sound.subscribe((s) => {
+      const p = ytPlayerRef.current;
+      if (!p || !ytReadyRef.current || !activeFancamRef.current) return;
+      try {
+        if (s.muted || s.instVolume <= 0.005) {
+          p.mute?.();
+          p.setVolume?.(0);
+        } else {
+          p.unMute?.();
+          p.setVolume?.(Math.round(s.instVolume * 100));
+          setAutoMutedFallback(false);
+        }
+      } catch {
+        // ignore
+      }
+    });
+  }, []);
+
+  // Destroy YT player cleanly on unmount
+  useEffect(() => {
+    return () => {
+      clearYtWatchdogs();
+      try {
+        ytPlayerRef.current?.destroy?.();
+      } catch {
+        // ignore
+      }
+      ytPlayerRef.current = null;
+      ytReadyRef.current = false;
+    };
+  }, []);
+
+  const handleUnmuteFancam = () => {
+    const p = ytPlayerRef.current;
+    if (p && ytReadyRef.current) {
+      try {
+        p.unMute?.();
+        p.setVolume?.(Math.max(25, Math.round(sound.instVolume * 100)));
+        p.playVideo?.();
+      } catch {
+        // ignore
+      }
+    }
+    setAutoMutedFallback(false);
+  };
+
+  const handleKeepWatchingFull = () => {
+    setKeepWatchingFull(true);
+    const p = ytPlayerRef.current;
+    if (p && ytReadyRef.current) {
+      try {
+        p.playVideo?.();
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   const setWatchFancamPref = (val) => {
     setWatchFancam(val);
@@ -332,6 +590,9 @@ export default function AwardsCeremony({
 
   const openInAppFancam = (fancamObj, awardTitle, fromLiveCeremony = false) => {
     if (!fancamObj?.youtubeId) return;
+    if (fromLiveCeremony) {
+      fancamOpenedForIdxRef.current = currentIndex;
+    }
     setKeepWatchingFull(false);
     setFancamCountdown(fancamObj.durationSec || 15);
     setActiveFancam({
@@ -366,7 +627,7 @@ export default function AwardsCeremony({
   useEffect(() => {
     if (phase !== 'suspense' || !currentAward) return undefined;
     fancamOpenedForIdxRef.current = -1;
-    sound.playDrumroll(isDaesang ? 2.1 : 1.35);
+    sound.playDrumroll(isDaesang ? 1.9 : 1.25);
     const t = setTimeout(() => {
       if (isDaesang) {
         sound.playDaesangFanfare();
@@ -374,7 +635,7 @@ export default function AwardsCeremony({
         sound.playAwardFanfare();
       }
       setPhase('walk');
-    }, isDaesang ? 2200 : 1450);
+    }, isDaesang ? 2000 : 1350);
     return () => clearTimeout(t);
   }, [phase, currentIndex, isDaesang]);
 
@@ -384,30 +645,38 @@ export default function AwardsCeremony({
     const t = setTimeout(() => {
       sound.playHandoffChime();
       setPhase('handoff');
-    }, 1150);
+    }, 900);
     return () => clearTimeout(t);
   }, [phase, currentIndex]);
 
-  // Step 2.5: Auto-open in-app Highlight Fancam after trophy handoff if watchFancam === O!
+  // Step 2.5: Auto-open in-app Highlight Fancam right after winner receives trophy if watchFancam === O!
   useEffect(() => {
     if (phase !== 'handoff' || !watchFancam || !currentAwardFancam) return undefined;
     if (fancamOpenedForIdxRef.current === currentIndex) return undefined;
     const t = setTimeout(() => {
       fancamOpenedForIdxRef.current = currentIndex;
       openInAppFancam(currentAwardFancam, currentAward?.title || '', true);
-    }, 1550);
+    }, 650);
     return () => clearTimeout(t);
   }, [phase, watchFancam, currentAwardFancam, currentIndex, currentAward?.title]);
 
-  // Step 2.8: Highlight clip 15s countdown (Ceremony stays 100% PAUSED while watching fancam!)
+  // Step 2.8: Highlight clip 15s countdown (ticks only while actually playing; Ceremony stays 100% PAUSED!)
   useEffect(() => {
-    if (!activeFancam || keepWatchingFull) return undefined;
-    if (fancamCountdown <= 0) return undefined;
+    if (!activeFancam || keepWatchingFull || fancamPlayState !== 'playing') return undefined;
+    if (fancamCountdown <= 0) {
+      // Softly pause right at the end of the 15s highlight so user can choose "계속 보기" or "다음 상"!
+      try {
+        ytPlayerRef.current?.pauseVideo?.();
+      } catch {
+        // ignore
+      }
+      return undefined;
+    }
     const t = setInterval(() => {
       setFancamCountdown((c) => Math.max(0, c - 1));
     }, 1000);
     return () => clearInterval(t);
-  }, [activeFancam, keepWatchingFull, fancamCountdown]);
+  }, [activeFancam, keepWatchingFull, fancamPlayState, fancamCountdown]);
 
   // Step 3: Optional auto-advance after acceptance speech — STRICTLY PAUSED while watching fancam!
   useEffect(() => {
@@ -744,17 +1013,27 @@ export default function AwardsCeremony({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {currentAwardFancam && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openInAppFancam(currentAwardFancam, currentAward.title, true)
-                        }
-                        className="flex items-center gap-1.5 rounded-xl border border-pink-400/70 bg-pink-500/20 px-3.5 py-2.5 text-xs font-black text-pink-100 hover:bg-pink-500/35"
-                      >
-                        <Film className="h-3.5 w-3.5" />
-                        <span>하이라이트 직캠</span>
-                      </button>
+                    {currentAwardFancam &&
+                    watchFancam &&
+                    !activeFancam &&
+                    fancamOpenedForIdxRef.current !== currentIndex ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-pink-400/60 bg-pink-500/20 px-3 py-2 text-xs font-black text-pink-100 animate-pulse">
+                        <Film className="h-3.5 w-3.5 text-pink-300" />
+                        <span>하이라이트 직캠 자동 재생 중...</span>
+                      </span>
+                    ) : (
+                      currentAwardFancam && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openInAppFancam(currentAwardFancam, currentAward.title, true)
+                          }
+                          className="flex items-center gap-1.5 rounded-xl border border-pink-400/70 bg-pink-500/20 px-3.5 py-2.5 text-xs font-black text-pink-100 hover:bg-pink-500/35"
+                        >
+                          <Film className="h-3.5 w-3.5" />
+                          <span>하이라이트 직캠</span>
+                        </button>
+                      )
                     )}
 
                     <button
@@ -967,19 +1246,24 @@ export default function AwardsCeremony({
       )}
 
       {/* ===================================================================
-          IN-APP WINNER HIGHLIGHT FANCAM MODAL (Local-only · Never opens new tab!)
+          IN-APP WINNER HIGHLIGHT FANCAM MODAL (Persistent YT.Player · 0-Click Autoplay!)
           Ceremony stays 100% PAUSED while watching!
          =================================================================== */}
-      {activeFancam && (
+      <div
+        className={
+          activeFancam
+            ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6'
+            : 'pointer-events-none fixed -left-[9999px] -top-[9999px] h-[180px] w-[320px] opacity-0'
+        }
+        aria-hidden={!activeFancam}
+        onClick={() => activeFancam && closeFancam(activeFancam.fromLiveCeremony)}
+      >
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6"
-          onClick={() => closeFancam(activeFancam.fromLiveCeremony)}
+          className="w-full max-w-2xl overflow-hidden rounded-3xl border-2 border-pink-400/80 bg-[#0f1426] shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
+          onClick={(e) => e.stopPropagation()}
         >
-          <div
-            className="w-full max-w-2xl overflow-hidden rounded-3xl border-2 border-pink-400/80 bg-[#0f1426] shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
+          {/* Modal Header */}
+          {activeFancam && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#141b30] px-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[10px] font-black tracking-wider text-amber-300 sm:text-[11px]">
@@ -1018,48 +1302,79 @@ export default function AwardsCeremony({
                 </button>
               </div>
             </div>
+          )}
 
-            {/* Embedded In-App 16:9 YouTube Highlight Fancam Player (start=52s, end=67s unless full-watch!) */}
-            <div className="relative aspect-video w-full bg-black">
-              <iframe
-                key={`${activeFancam.youtubeId}_${keepWatchingFull ? 'full' : 'hl'}`}
-                src={`https://www.youtube.com/embed/${activeFancam.youtubeId}?autoplay=1&start=${
-                  activeFancam.startSec || 52
-                }${
-                  keepWatchingFull
-                    ? ''
-                    : `&end=${(activeFancam.startSec || 52) + (activeFancam.durationSec || 15)}`
-                }&rel=0&modestbranding=1&playsinline=1`}
-                title={`${activeFancam.idol.name} 하이라이트 직캠`}
-                className="h-full w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
+          {/* Persistent 16:9 YouTube IFrame API Player (Autoplays with 0 clicks!) */}
+          <div className="relative aspect-video w-full bg-black">
+            <div ref={ytHostRef} className="h-full w-full" />
 
-            {/* Footer Controls — Highlight Timer & Next Award Action */}
+            {/* Loading shimmer only before playback starts */}
+            {activeFancam && fancamPlayState === 'loading' && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-pink-400 border-t-transparent" />
+                <span className="text-xs font-black text-pink-200">
+                  🎬 하이라이트 직캠 자동 재생 중...
+                </span>
+              </div>
+            )}
+
+            {/* 1-Tap Unmute Pill ONLY if mobile Safari forced muted autoplay */}
+            {activeFancam && autoMutedFallback && fancamPlayState !== 'error' && (
+              <button
+                type="button"
+                onClick={handleUnmuteFancam}
+                className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 rounded-full border-2 border-amber-300 bg-slate-950/90 px-3.5 py-2 text-xs font-black text-amber-200 shadow-[0_0_24px_rgba(251,191,36,0.55)] transition hover:scale-105"
+              >
+                <VolumeX className="h-4 w-4 text-rose-400" />
+                <span>음소거 자동재생 중 · 탭해서 소리 켜기</span>
+                <Volume2 className="h-4 w-4 text-amber-300" />
+              </button>
+            )}
+
+            {/* Friendly Fallback if uploader disabled embedding */}
+            {activeFancam && fancamPlayState === 'error' && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0f1426]/95 p-6 text-center">
+                <Film className="h-8 w-8 text-pink-400" />
+                <div className="text-sm font-black text-white">
+                  이 직캠은 업로더 설정으로 앱 내 재생이 제한된 영상입니다.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => closeFancam(activeFancam.fromLiveCeremony)}
+                  className="rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2 text-xs font-black text-slate-950 shadow"
+                >
+                  {activeFancam.fromLiveCeremony ? '다음 상 발표로 이동 →' : '닫기'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Footer Controls — Highlight Timer & Next Award Action */}
+          {activeFancam && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-[#141b30] px-4 py-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
                 {keepWatchingFull ? (
                   <span className="text-cyan-300">🎬 전체 직캠 감상 중 · 시상식 일시정지</span>
+                ) : fancamPlayState === 'loading' ? (
+                  <span className="text-pink-200">⚡ 하이라이트 구간 연결 중...</span>
                 ) : fancamCountdown > 0 ? (
                   <span>
-                    ⏱️ 하이라이트 재생 중{' '}
+                    ⏱️ 하이라이트 자동 재생 중{' '}
                     <strong className="font-mono text-amber-300">{fancamCountdown}초</strong>{' '}
                     <span className="text-slate-400">(시청 중 상 안 넘어감)</span>
                   </span>
                 ) : (
                   <span className="font-black text-emerald-300">
-                    ✨ 하이라이트 감상 완료!
+                    ✨ 15초 하이라이트 감상 완료!
                   </span>
                 )}
               </div>
 
               <div className="flex items-center gap-2">
-                {!keepWatchingFull && (
+                {!keepWatchingFull && fancamPlayState !== 'error' && (
                   <button
                     type="button"
-                    onClick={() => setKeepWatchingFull(true)}
+                    onClick={handleKeepWatchingFull}
                     className="whitespace-nowrap rounded-xl border border-slate-600 bg-slate-900 px-3 py-1.5 text-[11px] font-black text-slate-200 hover:border-cyan-400 hover:text-cyan-200"
                   >
                     계속 보기
@@ -1076,9 +1391,9 @@ export default function AwardsCeremony({
                 </button>
               </div>
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

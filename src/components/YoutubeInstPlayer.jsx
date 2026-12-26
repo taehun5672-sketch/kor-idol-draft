@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../utils/sound';
 
-// Singleton YouTube IFrame API loader
+// Singleton YouTube IFrame API loader (exported for shared use with AwardsCeremony fancam player)
 let ytApiPromise = null;
-function loadYoutubeIframeApi() {
+export function loadYoutubeIframeApi() {
   if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
   if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
   if (ytApiPromise) return ytApiPromise;
