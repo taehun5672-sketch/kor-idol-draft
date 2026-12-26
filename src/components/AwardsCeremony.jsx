@@ -228,6 +228,16 @@ export default function AwardsCeremony({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [flashPulse, setFlashPulse] = useState(false);
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const finishCeremony = () => {
     setPhase('summary');
@@ -416,7 +426,7 @@ export default function AwardsCeremony({
               </div>
 
               {/* ACTUAL 16-BIT PIXEL-ART AWARDS HALL STAGE WITH MC & RED CARPET! */}
-              <div className="relative mx-auto h-[320px] w-full max-w-4xl overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black shadow-2xl sm:h-[350px]">
+              <div className="relative mx-auto h-[245px] w-full max-w-4xl overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black shadow-2xl sm:h-[350px]">
                 {/* Backdrop SVG: Curtains, Golden Pillars, LED Wall, Red Carpet, Mic Podium */}
                 <div className="absolute inset-0">
                   <PixelAwardsHallBackdrop
@@ -446,7 +456,7 @@ export default function AwardsCeremony({
                 )}
 
                 {/* PIXEL AWARDS MC AT PODIUM (Left Side of Red Carpet!) */}
-                <div className="absolute bottom-[34px] left-[22%] z-20 -translate-x-1/2 sm:left-[26%]">
+                <div className="absolute bottom-[22px] left-[22%] z-20 -translate-x-1/2 sm:bottom-[34px] sm:left-[26%]">
                   <PixelMcSprite
                     pose={
                       phase === 'suspense'
@@ -456,11 +466,11 @@ export default function AwardsCeremony({
                           : 'clap'
                     }
                     holdingTrophy={phase !== 'handoff'}
-                    size="md"
+                    size={isMobile ? 'xs' : 'md'}
                     speechBubble={
                       phase === 'suspense'
                         ? isDaesang
-                          ? '2026 올해의 대상은...?!'
+                          ? '올해의 대상은...?!'
                           : '영예의 수상자는...!'
                         : phase === 'walk'
                           ? '축하합니다! 무대 위로!'
@@ -472,9 +482,9 @@ export default function AwardsCeremony({
                 {/* WINNER PIXEL IDOL(S) WALKING ACROSS RED CARPET -> ACCEPTING TROPHY FROM MC! */}
                 {(phase === 'walk' || phase === 'handoff') && (
                   <div
-                    className="absolute bottom-[34px] z-20 flex items-end justify-center gap-1 transition-all duration-1000 ease-out sm:gap-2"
+                    className="absolute bottom-[22px] z-20 flex items-end justify-center gap-0.5 transition-all duration-1000 ease-out sm:bottom-[34px] sm:gap-2"
                     style={{
-                      left: phase === 'walk' ? '78%' : winnerSquad.length > 1 ? '61%' : '52%',
+                      left: phase === 'walk' ? '78%' : winnerSquad.length > 1 ? '62%' : '56%',
                       transform: 'translateX(-50%)'
                     }}
                   >
@@ -488,7 +498,7 @@ export default function AwardsCeremony({
                         }
                         mode={phase === 'walk' ? 'walk' : 'trophy'}
                         facing={phase === 'walk' ? 'left' : 'front'}
-                        size={winnerSquad.length >= 6 ? 'sm' : 'md'}
+                        size={isMobile ? 'xs' : winnerSquad.length >= 6 ? 'sm' : 'md'}
                         speechBubble={
                           phase === 'handoff' && idx === 0
                             ? SPEECH_LINES[currentAward.id] || '감사합니다!! 🏆'
@@ -622,46 +632,43 @@ export default function AwardsCeremony({
             </div>
           )}
 
-          {/* 4 INDIVIDUAL AWARDS (Compact Graphic Cards) */}
+          {/* 4 INDIVIDUAL AWARDS (Compact 2x2 Graphic Cards on Mobile!) */}
           <div>
-            <div className="mb-2.5 text-xs font-black tracking-wider text-cyan-300">
+            <div className="mb-2 text-xs font-black tracking-wider text-cyan-300">
               ⭐ 개인 부문 수상자 (4개 부문)
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               {individualAwards.map((aw) => (
                 <div
                   key={aw.id}
-                  className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br ${aw.accent} p-3.5 shadow`}
+                  className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br ${aw.accent} p-2.5 shadow sm:p-3.5`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <AwardTrophySvg type={aw.trophyType} size={42} />
+                  <div className="flex items-center gap-2">
+                    <AwardTrophySvg type={aw.trophyType} size={isMobile ? 30 : 42} />
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-black text-white">{aw.title}</div>
-                      <div className="text-[10px] font-bold text-slate-300">개인상</div>
+                      <div className="truncate text-xs font-black text-white sm:text-sm">{aw.title}</div>
+                      <div className="text-[9px] font-bold text-slate-300 sm:text-[10px]">개인상</div>
                     </div>
                   </div>
 
                   {aw.winnerIdol && (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-950/75 px-2.5 py-2">
+                    <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-slate-950/75 px-2 py-1.5 sm:mt-3 sm:gap-2 sm:px-2.5 sm:py-2">
                       <PixelIdolSprite
                         idol={aw.winnerIdol}
                         liveMaster={liveMaster}
                         conceptId={brandingMap[aw.winnerTeam?.id]?.conceptId || 'highteen'}
                         mode="idle"
-                        size="sm"
+                        size={isMobile ? 'xs' : 'sm'}
                         showName={false}
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-black text-white">
-                          {aw.winnerIdol.name}{' '}
-                          <span className="text-xs font-bold text-cyan-300">
-                            ({aw.winnerIdol.group})
-                          </span>
+                        <div className="truncate text-xs font-black text-white sm:text-sm">
+                          {aw.winnerIdol.name}
                         </div>
-                        <div className="truncate text-[10px] font-bold text-slate-400">
-                          {aw.winnerTeam?.name}
+                        <div className="truncate text-[9px] font-bold text-cyan-300 sm:text-[10px]">
+                          {aw.winnerIdol.group}
                         </div>
-                        <div className="truncate text-[10px] font-extrabold text-amber-200">
+                        <div className="truncate text-[9px] font-extrabold text-amber-200 sm:text-[10px]">
                           {aw.metric}
                         </div>
                       </div>

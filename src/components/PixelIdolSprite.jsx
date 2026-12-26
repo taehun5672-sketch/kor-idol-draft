@@ -1040,11 +1040,26 @@ export default function PixelIdolSprite({
     paintBufferToCanvas(canvasRef.current, buf);
   }, [hairPal, traits, outfit, mode, activeFrame]);
 
-  const scale = size === 'xl' ? 3.1 : size === 'lg' ? 2.5 : size === 'sm' ? 1.55 : 2.1;
+  const scale =
+    size === 'xl'
+      ? 3.1
+      : size === 'lg'
+        ? 2.5
+        : size === 'sm'
+          ? 1.55
+          : size === 'xs'
+            ? 1.12
+            : 2.1;
   const pxW = Math.round(W * scale);
   const pxH = Math.round(H * scale);
   const textSize =
-    size === 'xl' || size === 'lg' ? 'text-xs' : size === 'sm' ? 'text-[10px]' : 'text-[11px]';
+    size === 'xl' || size === 'lg'
+      ? 'text-xs'
+      : size === 'xs'
+        ? 'text-[9px]'
+        : size === 'sm'
+          ? 'text-[10px]'
+          : 'text-[11px]';
 
   return (
     <div className={`relative inline-flex flex-col items-center select-none ${className}`}>
@@ -1106,7 +1121,7 @@ export function PixelMcSprite({
     paintBufferToCanvas(canvasRef.current, buf);
   }, [pose, holdingTrophy, frame]);
 
-  const scale = size === 'lg' ? 2.5 : 2.05;
+  const scale = size === 'lg' ? 2.5 : size === 'sm' ? 1.55 : size === 'xs' ? 1.2 : 2.05;
   const pxW = Math.round(W * scale);
   const pxH = Math.round(H * scale);
 

@@ -218,9 +218,9 @@ export default function PhotoCard({
           onClick(idol);
         }
       }}
-      className={`group relative aspect-video w-full overflow-hidden rounded-xl border-2 transition-all duration-200 select-none ${
+      className={`card-perf group relative aspect-video w-full overflow-hidden rounded-xl border-2 transition-colors duration-150 select-none ${
         selected
-          ? 'border-cyan-300 ring-2 ring-cyan-400/70 shadow-[0_0_24px_rgba(34,211,238,0.45)] scale-[1.015]'
+          ? 'border-cyan-300 ring-2 ring-cyan-400/70 shadow-[0_0_24px_rgba(34,211,238,0.45)]'
           : disabled
             ? 'border-slate-800/80 opacity-45 grayscale-[0.45] cursor-not-allowed'
             : 'border-slate-700/90 hover:border-cyan-400/80 hover:shadow-[0_0_18px_rgba(34,211,238,0.28)] cursor-pointer'
@@ -234,6 +234,8 @@ export default function PhotoCard({
               src={imgSrc}
               alt=""
               aria-hidden="true"
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-xl brightness-75 saturate-125"
               draggable={false}
@@ -241,10 +243,12 @@ export default function PhotoCard({
             <img
               src={imgSrc}
               alt={`${idol.group} ${idol.name}`}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onLoad={handleImgLoad}
               onError={handleImgError}
-              className="relative z-[1] h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
+              className="relative z-[1] h-full w-full object-contain object-center"
               draggable={false}
             />
           </div>
@@ -252,6 +256,8 @@ export default function PhotoCard({
           <img
             src={imgSrc}
             alt={`${idol.group} ${idol.name}`}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onLoad={handleImgLoad}
             onError={handleImgError}
@@ -259,7 +265,7 @@ export default function PhotoCard({
               objectPosition:
                 effectivePhotoPos || (source.kind === 'image' ? '50% 18%' : '50% 50%')
             }}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover"
             draggable={false}
           />
         )
@@ -289,7 +295,7 @@ export default function PhotoCard({
 
       {/* Top-Left: Inspect Magnifier + Optional Wishlist Star Button */}
       {(onInspect || onToggleWishlist) && (
-        <div className="absolute left-1.5 top-1.5 z-20 flex items-center gap-1">
+        <div className="absolute left-1 top-1 z-20 flex items-center gap-1 sm:left-1.5 sm:top-1.5">
           {onInspect && (
             <button
               type="button"
@@ -298,9 +304,9 @@ export default function PhotoCard({
                 e.stopPropagation();
                 onInspect(idol);
               }}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/30 bg-slate-950/75 text-white shadow-md backdrop-blur-sm transition hover:scale-110 hover:border-cyan-300 hover:bg-cyan-500/80 hover:text-slate-950"
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-white/30 bg-slate-950/75 text-white shadow-md backdrop-blur-sm transition hover:border-cyan-300 hover:bg-cyan-500/80 hover:text-slate-950 sm:h-7 sm:w-7 sm:rounded-lg"
             >
-              <Search className="h-3.5 w-3.5 stroke-[2.6]" />
+              <Search className="h-3 w-3 stroke-[2.6] sm:h-3.5 sm:w-3.5" />
             </button>
           )}
           {onToggleWishlist && !draftedBy && (
@@ -311,31 +317,32 @@ export default function PhotoCard({
                 e.stopPropagation();
                 onToggleWishlist(idol.id);
               }}
-              className={`flex h-7 w-7 items-center justify-center rounded-lg border shadow-md backdrop-blur-sm transition hover:scale-110 ${
+              className={`flex h-6 w-6 items-center justify-center rounded-md border shadow-md backdrop-blur-sm transition sm:h-7 sm:w-7 sm:rounded-lg ${
                 wishlisted
                   ? 'border-amber-300 bg-amber-400 text-slate-950'
                   : 'border-white/30 bg-slate-950/75 text-slate-200 hover:border-amber-300 hover:text-amber-300'
               }`}
             >
-              <Star className={`h-3.5 w-3.5 ${wishlisted ? 'fill-current' : ''}`} />
+              <Star className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${wishlisted ? 'fill-current' : ''}`} />
             </button>
           )}
         </div>
       )}
 
       {/* Top-Right: Generation Badge + Optional OVR */}
-      <div className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center gap-1">
+      <div className="pointer-events-none absolute right-1 top-1 z-20 flex items-center gap-0.5 sm:right-1.5 sm:top-1.5 sm:gap-1">
         {showOvr && (
-          <span className="rounded-md border border-white/25 bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-black tracking-tight text-amber-300 shadow">
-            OVR {idol.ovr}
+          <span className="whitespace-nowrap rounded border border-white/25 bg-slate-950/85 px-1 py-0.5 text-[9px] font-black tracking-tight text-amber-300 shadow sm:rounded-md sm:px-1.5 sm:text-[10px]">
+            {idol.ovr}
           </span>
         )}
         <span
-          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight shadow ${
+          className={`whitespace-nowrap rounded border px-1 py-0.5 text-[9px] font-extrabold tracking-tight shadow sm:rounded-md sm:px-1.5 sm:text-[10px] ${
             GEN_BADGE_STYLES[idol.gen] || GEN_BADGE_STYLES[4]
           }`}
         >
-          {GEN_LABELS[idol.gen] || `${idol.gen}th Gen.`}
+          <span className="sm:hidden">{idol.gen}G</span>
+          <span className="hidden sm:inline">{GEN_LABELS[idol.gen] || `${idol.gen}th Gen.`}</span>
         </span>
       </div>
 

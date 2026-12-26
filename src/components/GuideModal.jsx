@@ -230,8 +230,8 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 bg-[#0d1221] px-5 py-3">
+        {/* Navigation Tabs — Single horizontal strip on mobile */}
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto border-b border-slate-800 bg-[#0d1221] px-4 py-2.5 sm:flex-wrap sm:gap-2 sm:px-5 sm:py-3">
           {[
             { id: 'tutorial', label: '🎮 5단계 튜토리얼', icon: Gamepad2 },
             { id: 'rules', label: '📜 드래프트 룰북', icon: ScrollText },
@@ -244,7 +244,7 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-black transition ${
+                className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-black transition sm:px-3.5 sm:py-2 ${
                   active
                     ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_14px_rgba(34,211,238,0.2)]'
                     : 'border-slate-700/80 bg-[#151d33] text-slate-400 hover:border-slate-500 hover:text-slate-200'

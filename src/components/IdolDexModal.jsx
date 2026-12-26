@@ -111,11 +111,11 @@ export default function IdolDexModal({ open, onClose, liveMaster, onInspect }) {
 
           <div className="flex items-center gap-2">
             {/* View Mode Toggle */}
-            <div className="flex rounded-xl border border-slate-700 bg-slate-900 p-0.5">
+            <div className="flex shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1.5 sm:text-xs ${
                   viewMode === 'cards'
                     ? 'bg-cyan-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -127,14 +127,14 @@ export default function IdolDexModal({ open, onClose, liveMaster, onInspect }) {
               <button
                 type="button"
                 onClick={() => setViewMode('directory')}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 sm:py-1.5 sm:text-xs ${
                   viewMode === 'directory'
                     ? 'bg-cyan-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <List className="h-3.5 w-3.5" />
-                <span>그룹 한눈에</span>
+                <span>그룹 요약</span>
               </button>
             </div>
 
@@ -152,8 +152,8 @@ export default function IdolDexModal({ open, onClose, liveMaster, onInspect }) {
         {/* Filter & Search Bar */}
         <div className="space-y-2.5 border-b border-slate-800 bg-[#131a2c] px-5 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {/* Generation Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* Generation Tabs — Single horizontal row on mobile */}
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap">
               {[
                 { id: 'all', label: `전체 (${IDOLS.length})` },
                 { id: 2, label: `2세대 (${IDOLS.filter((i) => i.gen === 2).length})` },
@@ -336,7 +336,7 @@ export default function IdolDexModal({ open, onClose, liveMaster, onInspect }) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {group.members.map((m) => (
                       <PhotoCard
                         key={m.id}

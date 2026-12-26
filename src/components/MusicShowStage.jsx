@@ -10,7 +10,7 @@ import PixelIdolSprite from './PixelIdolSprite';
 // AUTHENTIC BROADCAST SHOW LOGOS (KBS 뮤직뱅크 / MBC 음악중심 / SBS 인기가요 / Mnet 엠카)
 // ============================================================================
 export function MusicShowLogo({ showId, size = 'md' }) {
-  const h = size === 'lg' ? 56 : size === 'sm' ? 32 : 42;
+  const h = size === 'lg' ? 56 : size === 'xs' ? 24 : size === 'sm' ? 32 : 42;
 
   if (showId === 'musicbank') {
     return (
@@ -417,7 +417,17 @@ export default function MusicShowStage({
   const [formationPhase, setFormationPhase] = useState(0); // 0: V-form, 1: Cross-over, 2: Ending Fairy
   const [beatTick, setBeatTick] = useState(0);
   const [pendingResult, setPendingResult] = useState(null);
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
   const timersRef = useRef([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const clearTimers = () => {
     timersRef.current.forEach((t) => clearTimeout(t));
@@ -559,26 +569,27 @@ export default function MusicShowStage({
   }, [performingEntry, stageMembers]);
 
   return (
-    <div className="space-y-6">
-      {/* 4 OFFICIAL KOREAN MUSIC SHOW BUTTONS WITH REAL LOGOS */}
-      <div className="rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-5 shadow-2xl">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3.5 sm:space-y-6">
+      {/* 4 OFFICIAL KOREAN MUSIC SHOW BUTTONS — Compact 2x2 grid on mobile! */}
+      <div className="rounded-2xl border border-slate-700/80 bg-[#121727]/95 p-3 shadow-2xl sm:rounded-3xl sm:p-5">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4 sm:gap-3">
           <div>
-            <h2 className="text-xl font-black text-white">📺 대한민국 4대 음악방송 라이브 배틀</h2>
-            <p className="mt-0.5 text-xs font-medium text-slate-400">
-              원하는 음악방송 무대를 선택해 데뷔 무대를 펼치세요 · 스탯·시너지·그룹명·컨셉·투표가
-              모든 점수에 직접 반영됩니다
+            <h2 className="text-base font-black text-white sm:text-xl">
+              📺 대한민국 4대 음악방송 라이브 배틀
+            </h2>
+            <p className="mt-0.5 text-[11px] font-medium text-slate-400 sm:text-xs">
+              방송을 선택해 무대를 펼치세요 · 스탯·시너지·그룹명·컨셉·투표가 모든 점수에 반영됩니다
             </p>
           </div>
           {stagePhase === 'performing' && (
-            <span className="flex items-center gap-1.5 rounded-full border border-pink-400/50 bg-pink-500/20 px-3 py-1 text-xs font-black text-pink-200 animate-pulse">
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>LIVE BGM ON AIR</span>
+            <span className="flex items-center gap-1 whitespace-nowrap rounded-full border border-pink-400/50 bg-pink-500/20 px-2.5 py-0.5 text-[10px] font-black text-pink-200 animate-pulse sm:px-3 sm:py-1 sm:text-xs">
+              <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span>LIVE ON AIR</span>
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {MUSIC_SHOWS.map((show) => {
             const doneResult = showResultsMap[show.id];
             const isSelected = activeShowId === show.id;
@@ -587,20 +598,20 @@ export default function MusicShowStage({
                 key={show.id}
                 type="button"
                 onClick={() => startMusicShow(show.id)}
-                className={`group relative flex flex-col items-start justify-between gap-2.5 rounded-2xl border-2 p-3.5 text-left transition ${
+                className={`group relative flex flex-col items-start justify-between gap-1.5 rounded-2xl border-2 p-2.5 text-left transition sm:gap-2.5 sm:p-3.5 ${
                   isSelected
                     ? `${show.borderGlow} bg-slate-900 shadow-[0_0_24px_rgba(244,114,182,0.22)]`
                     : 'border-slate-700/80 bg-[#171f34] hover:border-slate-500 hover:bg-[#1c2640]'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <MusicShowLogo showId={show.id} size="sm" />
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white group-hover:bg-pink-500">
-                    <Play className="h-3.5 w-3.5 fill-current" />
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <MusicShowLogo showId={show.id} size={isMobile ? 'xs' : 'sm'} />
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white group-hover:bg-pink-500 sm:h-7 sm:w-7">
+                    <Play className="h-3 w-3 fill-current sm:h-3.5 sm:w-3.5" />
                   </span>
                 </div>
 
-                <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold">
+                <div className="hidden w-full items-center justify-between gap-2 text-[11px] font-bold sm:flex">
                   <span className="text-slate-400">
                     음원 {show.weights.digital}% · SNS {show.weights.sns}% · 방송{' '}
                     {show.weights.broadcast}%
@@ -608,12 +619,12 @@ export default function MusicShowStage({
                 </div>
 
                 {doneResult?.winner ? (
-                  <div className="w-full truncate rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-200">
-                    🏆 1위: {doneResult.winner.displayName} ({doneResult.winner.total.toLocaleString()})
+                  <div className="w-full truncate rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-black text-amber-200 sm:px-2.5 sm:text-[11px]">
+                    🏆 {doneResult.winner.displayName} ({doneResult.winner.total.toLocaleString()})
                   </div>
                 ) : (
-                  <div className="w-full rounded-lg bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-400">
-                    클릭하여 라이브 무대 시작 →
+                  <div className="w-full truncate rounded-lg bg-slate-950/60 px-2 py-1 text-[10px] font-bold text-slate-400 sm:px-2.5 sm:text-[11px]">
+                    무대 시작 →
                   </div>
                 )}
               </button>
@@ -623,40 +634,41 @@ export default function MusicShowStage({
       </div>
 
       {/* ===================================================================
-          REAL 16-BIT PIXEL-ART CONCERT STAGE (Truss + LED Wall + Choreography!)
+          REAL 16-BIT PIXEL-ART CONCERT STAGE (Compact mobile viewport!)
          =================================================================== */}
       {stagePhase === 'performing' && performingEntry && (
-        <div className="relative overflow-hidden rounded-3xl border-2 border-white/25 bg-[#090c18] shadow-[0_24px_70px_rgba(0,0,0,0.9)]">
+        <div className="relative overflow-hidden rounded-2xl border-2 border-white/25 bg-[#090c18] shadow-[0_24px_70px_rgba(0,0,0,0.9)] sm:rounded-3xl">
           {/* Broadcast Top HUD Bar */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/75 px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-black text-white shadow">
-                <span className="h-2 w-2 rounded-full bg-white animate-ping" />
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 bg-black/75 px-3 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+              <span className="flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white shadow sm:px-2.5 sm:py-1 sm:text-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping sm:h-2 sm:w-2" />
                 ON AIR
               </span>
-              <MusicShowLogo showId={currentShow.id} size="sm" />
-              <span className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-black text-amber-200">
-                STAGE {performingIdx + 1} / {pendingResult.entries.length} ·{' '}
+              <MusicShowLogo showId={currentShow.id} size={isMobile ? 'xs' : 'sm'} />
+              <span className="whitespace-nowrap rounded-lg border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-black text-amber-200 sm:px-2.5 sm:py-1 sm:text-xs">
+                {performingIdx + 1}/{pendingResult.entries.length} ·{' '}
                 {formationPhase === 0
-                  ? '🎵 인트로 칼군무'
+                  ? '🎵 칼군무'
                   : formationPhase === 1
-                    ? '🔥 하이라이트 대형 전환'
-                    : '💖 엔딩 요정 클로즈업!'}
+                    ? '🔥 대형전환'
+                    : '💖 엔딩요정!'}
               </span>
             </div>
 
             <button
               type="button"
               onClick={handleSkipToResult}
-              className="flex items-center gap-1 rounded-xl border border-white/25 bg-slate-900/90 px-3 py-1.5 text-xs font-black text-slate-200 hover:border-amber-300 hover:text-amber-200"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-white/25 bg-slate-900/90 px-2.5 py-1 text-[11px] font-black text-slate-200 hover:border-amber-300 hover:text-amber-200 sm:px-3 sm:py-1.5 sm:text-xs"
             >
               <FastForward className="h-3.5 w-3.5" />
-              <span>무대 스킵 · 바로 집계표 보기</span>
+              <span className="sm:hidden">스킵 · 집계표</span>
+              <span className="hidden sm:inline">무대 스킵 · 바로 집계표 보기</span>
             </button>
           </div>
 
           {/* ACTUAL PIXEL-ART MUSIC SHOW STAGE VIEWPORT */}
-          <div className="relative h-[370px] w-full overflow-hidden sm:h-[400px]">
+          <div className="relative h-[265px] w-full overflow-hidden sm:h-[400px]">
             {/* 1) Pixel LED Backdrop Wall & Overhead Lighting Truss */}
             <div className="absolute inset-x-0 top-0 h-[62%]">
               <PixelLedBackdrop conceptId={performingEntry.conceptId} beat={beatTick} />
@@ -732,17 +744,22 @@ export default function MusicShowStage({
             </div>
 
             {/* 5) DANCING CHIBI PIXEL IDOLS IN REAL FORMATION BLOCKING! */}
-            <div className="absolute inset-x-0 bottom-[42px] z-20 h-[165px]">
+            <div className="absolute inset-x-0 bottom-[28px] z-20 h-[130px] sm:bottom-[42px] sm:h-[165px]">
               {stageMembers.map((idol, idx) => {
                 const form = getMemberFormation(idx, stageMembers.length, formationPhase, mvpIndex);
                 const isEndingFocus = form.isEndingFocus;
+                const spriteSize = isMobile
+                  ? 'xs'
+                  : stageMembers.length >= 7
+                    ? 'sm'
+                    : 'md';
                 return (
                   <div
                     key={idol.id}
                     className="absolute bottom-0 -translate-x-1/2 transition-all duration-700 ease-in-out"
                     style={{
                       left: `${form.leftPct}%`,
-                      transform: `translate(-50%, ${form.offsetY}px) scale(${isEndingFocus ? 1.18 : 1})`,
+                      transform: `translate(-50%, ${isMobile ? Math.round(form.offsetY * 0.6) : form.offsetY}px) scale(${isEndingFocus ? 1.15 : 1})`,
                       zIndex: form.zIndex
                     }}
                   >
@@ -752,7 +769,7 @@ export default function MusicShowStage({
                       conceptId={performingEntry.conceptId}
                       mode={isEndingFocus ? 'ending' : 'dance'}
                       frame={(beatTick + (idx % 2 === 0 ? 0 : 2)) % 4}
-                      size={stageMembers.length >= 7 ? 'sm' : 'md'}
+                      size={spriteSize}
                       speechBubble={isEndingFocus ? conceptTheme.endingLine : ''}
                     />
                   </div>
@@ -803,52 +820,66 @@ export default function MusicShowStage({
       )}
 
       {/* ===================================================================
-          SIMPLIFIED INKIGAYO-STYLE BROADCAST SCOREBOARD
+          SIMPLIFIED INKIGAYO-STYLE BROADCAST SCOREBOARD (Zero clipping on mobile!)
          =================================================================== */}
       {displayedResult && stagePhase !== 'performing' && stagePhase !== 'counting' && (
-        <div className="space-y-5">
-          <div className="overflow-hidden rounded-3xl border-2 border-pink-400/70 bg-gradient-to-br from-[#111738] via-[#161e47] to-[#231442] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] sm:p-6">
-            {/* Winner Banner */}
+        <div className="space-y-3.5 sm:space-y-5">
+          <div className="overflow-hidden rounded-2xl border-2 border-pink-400/70 bg-gradient-to-br from-[#111738] via-[#161e47] to-[#231442] p-3 shadow-[0_20px_60px_rgba(0,0,0,0.8)] sm:rounded-3xl sm:p-6">
+            {/* Winner Banner — Compact horizontal layout on mobile */}
             {displayedResult.winner && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/15 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <MusicShowLogo showId={displayedResult.show.id} size="sm" />
-                  <AgencyLogo agency={displayedResult.winner.team.agency} size={38} />
-                  <div>
-                    <div className="text-[11px] font-black tracking-wider text-amber-300">
-                      🏆 {displayedResult.show.name} 이번 주 1위!
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/15 px-3 py-2.5 sm:mb-4 sm:gap-3 sm:px-4 sm:py-3">
+                <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                  <div className="hidden sm:block">
+                    <MusicShowLogo showId={displayedResult.show.id} size="sm" />
+                  </div>
+                  <AgencyLogo agency={displayedResult.winner.team.agency} size={isMobile ? 28 : 38} />
+                  <div className="min-w-0">
+                    <div className="truncate text-[10px] font-black tracking-wider text-amber-300 sm:text-[11px]">
+                      🏆 {displayedResult.show.name} 1위!
                     </div>
-                    <div className="text-lg font-black text-white">
+                    <div className="truncate text-sm font-black text-white sm:text-lg">
                       {displayedResult.winner.displayName}{' '}
-                      <span className="text-xs font-bold text-slate-300">
+                      <span className="hidden text-xs font-bold text-slate-300 sm:inline">
                         ({displayedResult.winner.team.name})
                       </span>
                     </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-[10px] font-bold text-amber-200">최종 총점</div>
-                  <div className="font-mono text-2xl font-black text-amber-300">
+                <div className="shrink-0 text-right">
+                  <div className="text-[9px] font-bold text-amber-200 sm:text-[10px]">최종 총점</div>
+                  <div className="font-mono text-lg font-black text-amber-300 sm:text-2xl">
                     {displayedResult.winner.total.toLocaleString()}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Simplified Broadcast 5-Category Matrix */}
-            <div className="overflow-x-auto pt-3 pb-1">
+            {isMobile && displayedResult.entries.length > 3 && (
+              <div className="mb-1 text-right text-[10px] font-bold text-cyan-300">
+                ← 좌우로 밀어서 전체 팀 비교 →
+              </div>
+            )}
+
+            {/* Simplified Broadcast 5-Category Matrix — Sticky left labels & fits 2-3 teams cleanly on phone! */}
+            <div className="mobile-scroll overflow-x-auto pt-2.5 pb-1">
               <div
-                className="grid gap-2 sm:gap-2.5"
+                className="grid gap-1.5 sm:gap-2.5"
                 style={{
-                  minWidth: `${160 + displayedResult.entries.length * 135}px`,
-                  gridTemplateColumns: `160px repeat(${displayedResult.entries.length}, minmax(130px, 1fr))`
+                  minWidth: isMobile
+                    ? displayedResult.entries.length <= 3
+                      ? '100%'
+                      : `${88 + displayedResult.entries.length * 98}px`
+                    : `${160 + displayedResult.entries.length * 135}px`,
+                  gridTemplateColumns: isMobile
+                    ? `88px repeat(${displayedResult.entries.length}, minmax(84px, 1fr))`
+                    : `160px repeat(${displayedResult.entries.length}, minmax(130px, 1fr))`
                 }}
               >
-                {/* Top-Left Broadcast Show Logo Tile */}
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/15 bg-slate-950/70 p-2.5 text-center shadow-lg">
-                  <MusicShowLogo showId={displayedResult.show.id} size="md" />
-                  <div className="mt-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-extrabold text-cyan-200">
-                    {displayedResult.show.channel} 1위 집계표
+                {/* Top-Left Broadcast Show Logo Tile (Sticky on mobile!) */}
+                <div className="sticky left-0 z-10 flex flex-col items-center justify-center rounded-xl border border-white/15 bg-[#0e1430] p-1.5 text-center shadow-lg sm:rounded-2xl sm:p-2.5">
+                  <MusicShowLogo showId={displayedResult.show.id} size={isMobile ? 'xs' : 'md'} />
+                  <div className="mt-1 rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-extrabold text-cyan-200 sm:mt-1.5 sm:px-2.5 sm:text-[10px]">
+                    {displayedResult.show.channel} 집계표
                   </div>
                 </div>
 
@@ -856,14 +887,14 @@ export default function MusicShowStage({
                 {displayedResult.entries.map((entry, idx) => (
                   <div
                     key={entry.team.id}
-                    className={`relative flex flex-col items-center justify-between rounded-2xl border-2 p-2.5 text-center ${
+                    className={`relative flex min-w-0 flex-col items-center justify-between rounded-xl border-2 p-1.5 text-center sm:rounded-2xl sm:p-2.5 ${
                       idx === 0
                         ? 'border-amber-300 bg-gradient-to-b from-pink-500/35 to-fuchsia-900/50 shadow-[0_0_20px_rgba(251,191,36,0.3)]'
                         : 'border-pink-400/50 bg-[#1c2350]/90'
                     }`}
                   >
                     {idx === 0 && (
-                      <span className="absolute -top-2.5 right-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950 shadow">
+                      <span className="absolute -top-2 right-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-950 shadow sm:-top-2.5 sm:right-2 sm:px-2 sm:text-[10px]">
                         1ST
                       </span>
                     )}
@@ -873,19 +904,19 @@ export default function MusicShowStage({
                         liveMaster={liveMaster}
                         conceptId={entry.conceptId}
                         mode={idx === 0 ? 'trophy' : 'idle'}
-                        size="sm"
+                        size={isMobile ? 'xs' : 'sm'}
                         showName={false}
                       />
                     )}
-                    <div className="mt-1 w-full">
-                      <div className="truncate text-sm font-black text-white">
+                    <div className="mt-0.5 w-full">
+                      <div className="truncate text-[11px] font-black text-white sm:text-sm">
                         {entry.displayName}
                       </div>
-                      <div className="truncate text-[10px] font-bold text-cyan-200">
+                      <div className="truncate text-[9px] font-bold text-cyan-200 sm:text-[10px]">
                         {entry.conceptLabel}
                       </div>
                       {entry.track && (
-                        <div className="mt-0.5 truncate text-[9.5px] font-bold text-pink-200/90">
+                        <div className="mt-0.5 truncate text-[8.5px] font-bold text-pink-200/90 sm:text-[9.5px]">
                           ♪ {entry.track.title}
                         </div>
                       )}
@@ -893,38 +924,43 @@ export default function MusicShowStage({
                   </div>
                 ))}
 
-                {/* 5 Official Scoring Rows: 음원 / 음반 / 동영상·SNS / 방송 / 투표(사전/실시간) */}
-                {SCORE_CATEGORIES.map((cat) => (
-                  <React.Fragment key={cat.key}>
-                    <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 px-3 py-2 text-xs font-black text-slate-950 shadow">
-                      <span>{cat.label}</span>
-                      <span className="rounded bg-black/20 px-1.5 py-0.5 text-[10px] text-white">
-                        {displayedResult.show.weights[cat.key]}%
-                      </span>
-                    </div>
-                    {displayedResult.entries.map((entry, idx) => (
-                      <div
-                        key={`${cat.key}_${entry.team.id}`}
-                        className={`flex items-center justify-center rounded-xl border px-3 py-2 font-mono text-base font-black ${
-                          idx === 0
-                            ? 'border-pink-300/60 bg-white text-slate-950'
-                            : 'border-slate-700/80 bg-white/90 text-slate-900'
-                        }`}
-                      >
-                        {entry.scores[cat.key].toLocaleString()}
+                {/* 5 Official Scoring Rows: 음원 / 음반 / SNS / 방송 / 투표 */}
+                {SCORE_CATEGORIES.map((cat) => {
+                  const shortLabel =
+                    cat.key === 'sns' ? 'SNS' : cat.key === 'vote' ? '투표' : cat.label;
+                  return (
+                    <React.Fragment key={cat.key}>
+                      <div className="sticky left-0 z-10 flex items-center justify-between gap-1 rounded-lg bg-gradient-to-r from-sky-500 to-cyan-500 px-2 py-1.5 text-[10px] font-black text-slate-950 shadow sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs">
+                        <span className="truncate sm:hidden">{shortLabel}</span>
+                        <span className="hidden truncate sm:inline">{cat.label}</span>
+                        <span className="shrink-0 rounded bg-black/25 px-1 py-0.5 text-[9px] text-white sm:px-1.5 sm:text-[10px]">
+                          {displayedResult.show.weights[cat.key]}%
+                        </span>
                       </div>
-                    ))}
-                  </React.Fragment>
-                ))}
+                      {displayedResult.entries.map((entry, idx) => (
+                        <div
+                          key={`${cat.key}_${entry.team.id}`}
+                          className={`flex items-center justify-center rounded-lg border px-1.5 py-1.5 font-mono text-xs font-black sm:rounded-xl sm:px-3 sm:py-2 sm:text-base ${
+                            idx === 0
+                              ? 'border-pink-300/60 bg-white text-slate-950'
+                              : 'border-slate-700/80 bg-white/90 text-slate-900'
+                          }`}
+                        >
+                          {entry.scores[cat.key].toLocaleString()}
+                        </div>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
 
                 {/* TOTAL SCORE ROW */}
-                <div className="flex items-center justify-center rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 px-3 py-3 text-sm font-black text-white shadow">
+                <div className="sticky left-0 z-10 flex items-center justify-center rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 px-2 py-2 text-xs font-black text-white shadow sm:rounded-xl sm:px-3 sm:py-3 sm:text-sm">
                   총점
                 </div>
                 {displayedResult.entries.map((entry, idx) => (
                   <div
                     key={`tot_${entry.team.id}`}
-                    className={`flex items-center justify-center rounded-xl px-3 py-3 font-mono text-xl font-black shadow ${
+                    className={`flex items-center justify-center rounded-lg px-1.5 py-2 font-mono text-base font-black shadow sm:rounded-xl sm:px-3 sm:py-3 sm:text-xl ${
                       idx === 0
                         ? 'bg-gradient-to-r from-pink-500 via-rose-500 to-pink-500 text-amber-300 ring-2 ring-amber-300'
                         : 'bg-gradient-to-r from-pink-600/80 to-rose-600/80 text-white'

@@ -9,7 +9,33 @@
     color: #f1f5f9;
     font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  button,
+  a,
+  select {
+    touch-action: manipulation;
+  }
+}
+
+/* Mobile-friendly horizontal strips & 60fps card list scrolling */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.card-perf {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px 96px;
 }
 
 /* Custom Dark Stage Scrollbar */

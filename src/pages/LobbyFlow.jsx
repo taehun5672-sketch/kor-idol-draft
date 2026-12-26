@@ -344,97 +344,96 @@ export default function LobbyFlow({
   // 3-STEP START FLOW
   // =========================================================================
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
-      {/* STEP 1: CLEAN TITLE MAIN */}
+    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-10">
+      {/* STEP 1: CLEAN TITLE MAIN (Fits cleanly in 1 mobile screen!) */}
       {step === 1 && (
         <div className="flex flex-col items-center">
           {/* Official KOR 2026 Title Block */}
           <div className="text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/45 bg-cyan-500/10 px-4 py-1.5 text-xs font-black tracking-[0.18em] text-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.18)]">
-              <Sparkles className="h-3.5 w-3.5" />
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/10 px-3 py-1 text-[10px] font-black tracking-[0.16em] text-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.18)] sm:px-4 sm:py-1.5 sm:text-xs">
+              <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               <span>KOR 2026 · OFFICIAL DRAFT GAME</span>
             </div>
 
-            <h1 className="mt-4 bg-gradient-to-b from-white via-cyan-100 to-cyan-400 bg-clip-text font-display text-5xl tracking-wide text-transparent drop-shadow-[0_6px_24px_rgba(34,211,238,0.3)] sm:text-7xl">
+            <h1 className="mt-2.5 bg-gradient-to-b from-white via-cyan-100 to-cyan-400 bg-clip-text font-display text-4xl tracking-wide text-transparent drop-shadow-[0_6px_24px_rgba(34,211,238,0.3)] sm:mt-4 sm:text-7xl">
               IDOL DRAFT ARENA
             </h1>
 
-            <p className="mx-auto mt-3 max-w-2xl break-keep text-sm font-semibold text-slate-300 sm:text-base">
+            <p className="mx-auto mt-2 max-w-2xl break-keep text-xs font-semibold text-slate-300 sm:mt-3 sm:text-base">
               2~5세대 K-POP 걸그룹 <strong className="text-cyan-300">{IDOLS.length}명</strong>과{' '}
               <strong className="text-pink-300">{AGENCIES.length}개 공식 소속사</strong>로 완성하는
-              나만의 최강 드림 걸그룹 로스터
+              최강 드림 걸그룹 로스터
             </p>
           </div>
 
-          {/* Primary & Secondary Action Buttons */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+          {/* Primary & Secondary Action Buttons — Side by side on mobile! */}
+          <div className="mt-5 grid w-full max-w-md grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:w-auto sm:max-w-none sm:items-center sm:justify-center sm:gap-4">
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="group flex items-center gap-3 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-pink-400 px-9 py-4 text-lg font-black text-slate-950 shadow-[0_0_32px_rgba(34,211,238,0.45)] transition hover:scale-[1.03] hover:brightness-110 active:scale-[0.99]"
+              className="group flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-pink-400 px-4 py-3 text-sm font-black text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.4)] transition hover:scale-[1.03] hover:brightness-110 active:scale-[0.99] sm:gap-3 sm:px-9 sm:py-4 sm:text-lg"
             >
-              <Gamepad2 className="h-6 w-6" />
-              <span>🎮 게임 시작</span>
-              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+              <Gamepad2 className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
+              <span>게임 시작</span>
+              <ArrowRight className="hidden h-5 w-5 transition-transform group-hover:translate-x-1 sm:block" />
             </button>
 
             <button
               type="button"
               onClick={() => setShowJoinModal(true)}
-              className="flex items-center gap-2.5 rounded-2xl border-2 border-slate-600/90 bg-[#151d33] px-7 py-4 text-base font-black text-white shadow-lg transition hover:border-cyan-400 hover:bg-[#1c2745]"
+              className="flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl border-2 border-slate-600/90 bg-[#151d33] px-4 py-3 text-sm font-black text-white shadow-lg transition hover:border-cyan-400 hover:bg-[#1c2745] sm:gap-2.5 sm:px-7 sm:py-4 sm:text-base"
             >
-              <Users className="h-5 w-5 text-cyan-300" />
-              <span>👥 방 코드로 바로 참가</span>
+              <Users className="h-4 w-4 shrink-0 text-cyan-300 sm:h-5 sm:w-5" />
+              <span className="sm:hidden">방 코드 참가</span>
+              <span className="hidden sm:inline">방 코드로 바로 참가</span>
             </button>
           </div>
 
           {/* Compact Tutorial, Encyclopedia & Rulebook Triggers */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 sm:mt-4 sm:gap-3.5">
             {onOpenGuide && (
               <button
                 type="button"
                 onClick={() => onOpenGuide('tutorial')}
-                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300 transition hover:text-amber-200"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-extrabold text-amber-300 transition hover:text-amber-200 sm:border-0 sm:bg-transparent sm:p-0 sm:text-xs"
               >
                 <BookOpen className="h-3.5 w-3.5" />
-                <span>🎮 5단계 튜토리얼 · 게임 가이드</span>
+                <span>5단계 튜토리얼</span>
               </button>
             )}
-            <span className="text-slate-700">·</span>
             {onOpenDex && (
               <button
                 type="button"
                 onClick={onOpenDex}
-                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-pink-300 transition hover:text-pink-200"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-pink-400/40 bg-pink-500/10 px-2.5 py-1 text-[11px] font-extrabold text-pink-300 transition hover:text-pink-200 sm:border-0 sm:bg-transparent sm:p-0 sm:text-xs"
               >
                 <BookMarked className="h-3.5 w-3.5" />
-                <span>📖 수록 걸그룹 도감 보기 ({IDOLS.length}명)</span>
+                <span>걸그룹 도감 ({IDOLS.length})</span>
               </button>
             )}
-            <span className="text-slate-700">·</span>
             {onOpenGuide && (
               <button
                 type="button"
                 onClick={() => onOpenGuide('formula')}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 transition hover:text-cyan-300"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200 transition hover:text-cyan-300 sm:border-0 sm:bg-transparent sm:p-0 sm:text-xs"
               >
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                <span>시너지 · 4대 음방 점수 공식</span>
+                <span>시너지·음방 공식</span>
               </button>
             )}
           </div>
 
-          {/* 4 Representative PhotoCards Showcase */}
-          <div className="mt-10 w-full">
-            <div className="mb-3 flex items-center justify-between px-1">
-              <span className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                2ND ~ 5TH GEN · FEATURED SHOWCASE
+          {/* 4 Representative PhotoCards Showcase — 2x2 on mobile so all 4 fit cleanly! */}
+          <div className="mt-5 w-full sm:mt-10">
+            <div className="mb-2 flex items-center justify-between px-1 sm:mb-3">
+              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 sm:text-xs">
+                2ND ~ 5TH GEN · SHOWCASE
               </span>
-              <span className="text-xs font-semibold text-slate-500">
-                🔍 돋보기를 눌러 능력치 확인
+              <span className="text-[10px] font-semibold text-slate-500 sm:text-xs">
+                🔍 탭하여 능력치 확인
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
               {showcaseIdols.map((idol) => (
                 <PhotoCard
                   key={idol.id}
@@ -442,6 +441,7 @@ export default function LobbyFlow({
                   liveMaster={liveMaster}
                   onInspect={onInspect}
                   onClick={onInspect}
+                  compact
                 />
               ))}
             </div>
@@ -449,47 +449,49 @@ export default function LobbyFlow({
         </div>
       )}
 
-      {/* STEP 2: MODE SELECTION */}
+      {/* STEP 2: MODE SELECTION (Compact 2-col grids on mobile!) */}
       {step === 2 && (
         <div className="mx-auto max-w-4xl">
-          <div className="mb-6 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2 sm:mb-6">
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#151c30] px-3.5 py-2 text-xs font-extrabold text-slate-300 hover:border-cyan-400 hover:text-white"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-700 bg-[#151c30] px-3 py-1.5 text-xs font-extrabold text-slate-300 hover:border-cyan-400 hover:text-white sm:px-3.5 sm:py-2"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               <span>타이틀로</span>
             </button>
-            <div className="flex items-center gap-2 text-xs font-black text-slate-400">
-              <span className="rounded-full bg-cyan-400 px-2.5 py-0.5 text-slate-950">STEP 2 / 3</span>
-              <span className="text-white">모드 & 드래프트 방식 선택</span>
+            <div className="flex items-center gap-1.5 text-[11px] font-black text-slate-400 sm:gap-2 sm:text-xs">
+              <span className="whitespace-nowrap rounded-full bg-cyan-400 px-2 py-0.5 text-slate-950 sm:px-2.5">
+                STEP 2 / 3
+              </span>
+              <span className="truncate text-white">모드 & 드래프트 방식</span>
             </div>
           </div>
 
-          <div className="space-y-6 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-6 shadow-2xl sm:p-8">
-            {/* Play Environment */}
+          <div className="space-y-4 rounded-3xl border border-slate-700/80 bg-[#121727]/95 p-4 shadow-2xl sm:space-y-6 sm:p-8">
+            {/* Play Environment — 2 columns even on mobile! */}
             <div>
-              <h2 className="text-sm font-black uppercase tracking-wider text-cyan-300">
+              <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300 sm:text-sm">
                 1. 대전 환경 선택
               </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setPlayType('local')}
-                  className={`flex items-start gap-3.5 rounded-2xl border-2 p-4 text-left transition ${
+                  className={`flex flex-col items-start gap-2 rounded-2xl border-2 p-3 text-left transition sm:flex-row sm:gap-3.5 sm:p-4 ${
                     playType === 'local'
                       ? 'border-cyan-400 bg-cyan-500/12 shadow-[0_0_24px_rgba(34,211,238,0.2)]'
                       : 'border-slate-700/90 bg-[#181f33] hover:border-slate-500'
                   }`}
                 >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
-                    <Bot className="h-6 w-6" />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300 sm:h-11 sm:w-11">
+                    <Bot className="h-4 w-4 sm:h-6 sm:w-6" />
                   </div>
                   <div>
-                    <div className="text-base font-black text-white">로컬 / AI 대전</div>
-                    <p className="mt-1 text-xs font-medium text-slate-300">
-                      혼자서 즉시 2~8개 구단 드래프트 & 경매를 플레이합니다. 지능형 AI 구단과 경쟁하세요.
+                    <div className="text-xs font-black text-white sm:text-base">로컬 / AI 대전</div>
+                    <p className="mt-0.5 text-[10px] font-medium leading-snug text-slate-300 sm:mt-1 sm:text-xs">
+                      혼자서 즉시 2~8개 구단 AI와 드래프트 & 경매 대결
                     </p>
                   </div>
                 </button>
@@ -497,31 +499,31 @@ export default function LobbyFlow({
                 <button
                   type="button"
                   onClick={() => setPlayType('online')}
-                  className={`flex items-start gap-3.5 rounded-2xl border-2 p-4 text-left transition ${
+                  className={`flex flex-col items-start gap-2 rounded-2xl border-2 p-3 text-left transition sm:flex-row sm:gap-3.5 sm:p-4 ${
                     playType === 'online'
                       ? 'border-pink-400 bg-pink-500/12 shadow-[0_0_24px_rgba(244,114,182,0.2)]'
                       : 'border-slate-700/90 bg-[#181f33] hover:border-slate-500'
                   }`}
                 >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pink-500/20 text-pink-300">
-                    <Globe className="h-6 w-6" />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pink-500/20 text-pink-300 sm:h-11 sm:w-11">
+                    <Globe className="h-4 w-4 sm:h-6 sm:w-6" />
                   </div>
                   <div>
-                    <div className="text-base font-black text-white">온라인 실시간 멀티</div>
-                    <p className="mt-1 text-xs font-medium text-slate-300">
-                      6자리 방 코드로 친구들을 초대해 실시간 턴·경매·채팅·우승 투표를 함께 즐깁니다.
+                    <div className="text-xs font-black text-white sm:text-base">온라인 멀티</div>
+                    <p className="mt-0.5 text-[10px] font-medium leading-snug text-slate-300 sm:mt-1 sm:text-xs">
+                      방 코드로 친구들과 실시간 드래프트·채팅·투표
                     </p>
                   </div>
                 </button>
               </div>
             </div>
 
-            {/* 4 Draft Modes */}
+            {/* 4 Draft Modes — 2x2 Grid even on mobile! */}
             <div>
-              <h2 className="text-sm font-black uppercase tracking-wider text-cyan-300">
+              <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300 sm:text-sm">
                 2. 드래프트 방식 선택 (A~D)
               </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3 sm:gap-3">
                 {[
                   { id: 'snake', icon: RefreshCw, badge: 'A' },
                   { id: 'reverse3', icon: Shuffle, badge: 'B' },
@@ -535,26 +537,30 @@ export default function LobbyFlow({
                       key={id}
                       type="button"
                       onClick={() => setDraftMode(id)}
-                      className={`flex flex-col justify-between rounded-2xl border-2 p-4 text-left transition ${
+                      className={`flex flex-col justify-between rounded-2xl border-2 p-3 text-left transition sm:p-4 ${
                         active
                           ? 'border-cyan-400 bg-[#1b2744] shadow-[0_0_20px_rgba(34,211,238,0.2)]'
                           : 'border-slate-700/90 bg-[#181f33] hover:border-slate-500'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                           <span
-                            className={`flex h-6 w-6 items-center justify-center rounded-md text-xs font-black ${
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-black sm:h-6 sm:w-6 sm:text-xs ${
                               active ? 'bg-cyan-400 text-slate-950' : 'bg-slate-700 text-slate-200'
                             }`}
                           >
                             {badge}
                           </span>
-                          <span className="text-base font-black text-white">{info.name}</span>
+                          <span className="truncate text-xs font-black text-white sm:text-base">
+                            {info.short || info.name}
+                          </span>
                         </div>
-                        <Icon className={`h-5 w-5 ${active ? 'text-cyan-300' : 'text-slate-400'}`} />
+                        <Icon
+                          className={`hidden h-5 w-5 shrink-0 sm:block ${active ? 'text-cyan-300' : 'text-slate-400'}`}
+                        />
                       </div>
-                      <p className="mt-2 text-xs font-medium leading-relaxed text-slate-300">
+                      <p className="mt-1.5 line-clamp-2 text-[10px] font-medium leading-snug text-slate-300 sm:mt-2 sm:line-clamp-none sm:text-xs sm:leading-relaxed">
                         {info.desc}
                       </p>
                     </button>
@@ -564,49 +570,49 @@ export default function LobbyFlow({
 
               {/* Point Auction Sub-Option */}
               {draftMode === 'auction' && (
-                <div className="mt-4 rounded-2xl border border-amber-400/45 bg-amber-500/10 p-4">
-                  <div className="text-xs font-black text-amber-300">
-                    📢 포인트 경매 출품 방식 선택 (구단별 1,000P 지급)
+                <div className="mt-3 rounded-2xl border border-amber-400/45 bg-amber-500/10 p-3 sm:mt-4 sm:p-4">
+                  <div className="text-[11px] font-black text-amber-300 sm:text-xs">
+                    📢 포인트 경매 출품 방식 (팀당 1,000P)
                   </div>
-                  <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-2.5 sm:gap-2.5">
                     <button
                       type="button"
                       onClick={() => setAuctionSubMode('nomination')}
-                      className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                      className={`rounded-xl border px-2.5 py-2 text-left transition sm:px-3.5 sm:py-2.5 ${
                         auctionSubMode === 'nomination'
                           ? 'border-amber-300 bg-amber-400/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
-                      <div className="text-xs font-black">📢 구단 순번별 직접 호명 (노미네이션)</div>
-                      <div className="mt-0.5 text-[11px] text-slate-300">
-                        순번 구단이 원하는 멤버를 직접 지목해 시작가 10P로 경매 개시
+                      <div className="text-[11px] font-black sm:text-xs">📢 직접 호명</div>
+                      <div className="mt-0.5 text-[10px] leading-snug text-slate-300 sm:text-[11px]">
+                        순번 구단이 원하는 멤버를 직접 지목 (시작가 10P)
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setAuctionSubMode('random')}
-                      className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                      className={`rounded-xl border px-2.5 py-2 text-left transition sm:px-3.5 sm:py-2.5 ${
                         auctionSubMode === 'random'
                           ? 'border-amber-300 bg-amber-400/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
-                      <div className="text-xs font-black">🎲 랜덤 매물 등장</div>
-                      <div className="mt-0.5 text-[11px] text-slate-300">
-                        전체 후보 풀에서 무작위 멤버가 매물로 등장해 실시간 입찰 경쟁
+                      <div className="text-[11px] font-black sm:text-xs">🎲 랜덤 등장</div>
+                      <div className="mt-0.5 text-[10px] leading-snug text-slate-300 sm:text-[11px]">
+                        무작위 멤버가 매물로 등장해 실시간 경쟁
                       </div>
                     </button>
                   </div>
 
                   {/* 1-4: Blind Sealed Auction Option */}
-                  <div className="mt-3 flex items-center justify-between rounded-xl border border-violet-400/45 bg-violet-950/40 px-3.5 py-2.5">
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-violet-400/45 bg-violet-950/40 px-3 py-2 sm:mt-3 sm:px-3.5 sm:py-2.5">
                     <div>
-                      <div className="text-xs font-black text-violet-200">
-                        🕵️ 비밀 입찰 모드 (블라인드 옥션)
+                      <div className="text-[11px] font-black text-violet-200 sm:text-xs">
+                        🕵️ 비밀 입찰 모드 (블라인드)
                       </div>
-                      <div className="text-[11px] text-slate-300">
-                        모든 구단이 비공개로 입찰가를 제출한 뒤 동시에 오픈하여 최고가가 낙찰!
+                      <div className="text-[10px] text-slate-300 sm:text-[11px]">
+                        비공개 금액 제출 후 동시 오픈 · 최고가 낙찰
                       </div>
                     </div>
                     <button
@@ -627,11 +633,11 @@ export default function LobbyFlow({
               )}
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-7 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110"
+                className="flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 px-6 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 sm:w-auto sm:px-7"
               >
                 <span>다음: 세부 룰 & 구단 설정</span>
                 <ArrowRight className="h-4 w-4" />

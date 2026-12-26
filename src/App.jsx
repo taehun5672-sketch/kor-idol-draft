@@ -396,31 +396,32 @@ export default function App() {
 
   return (
     <div className="stage-bg-pattern min-h-screen text-slate-100">
-      {/* Top Global Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#0b0e17]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1480px] items-center justify-between px-4 py-2.5">
+      {/* Top Global Bar — Zero vertical text wrap on mobile */}
+      <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#0b0e17]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5">
           <button
             type="button"
             onClick={handleExitToLobby}
-            className="flex items-center gap-2.5 text-left transition hover:opacity-90"
+            className="flex min-w-0 shrink items-center gap-2 text-left transition hover:opacity-90 sm:gap-2.5"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-pink-500 text-xs font-black text-slate-950 shadow">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-pink-500 text-[10px] font-black text-slate-950 shadow sm:h-8 sm:w-8 sm:rounded-xl sm:text-xs">
               KOR
             </div>
-            <div>
-              <div className="text-sm font-black tracking-wide text-white leading-none">
-                IDOL DRAFT ARENA
+            <div className="min-w-0">
+              <div className="truncate whitespace-nowrap text-xs font-black leading-none tracking-wide text-white sm:text-sm">
+                IDOL DRAFT
+                <span className="hidden sm:inline"> ARENA</span>
               </div>
-              <div className="mt-0.5 text-[10px] font-extrabold tracking-[0.14em] text-cyan-300">
+              <div className="mt-0.5 hidden text-[10px] font-extrabold tracking-[0.14em] text-cyan-300 sm:block">
                 KOR 2026 · OFFICIAL DRAFT GAME
               </div>
             </div>
           </button>
 
-          {/* Right Header Controls */}
-          <div className="flex items-center gap-2">
-            {/* Live Sync Pill (Always visible subtly) */}
-            <div className="hidden items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#121727] px-2.5 py-1 text-[11px] font-bold text-slate-300 sm:flex">
+          {/* Right Header Controls — All whitespace-nowrap */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Live Sync Pill */}
+            <div className="hidden items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#121727] px-2.5 py-1 text-[11px] font-bold text-slate-300 md:flex">
               <span
                 className={`h-2 w-2 rounded-full ${
                   syncStatus === 'synced'
@@ -430,30 +431,32 @@ export default function App() {
                       : 'bg-slate-500'
                 }`}
               />
-              <span>{authReady ? 'KOR LIVE' : '연결 중...'}</span>
+              <span className="whitespace-nowrap">{authReady ? 'KOR LIVE' : '연결 중...'}</span>
             </div>
 
-            {/* Always-Accessible Tutorial & Guide Button — available on EVERY screen & ?play=1 mode */}
+            {/* Always-Accessible Tutorial & Guide Button */}
             <button
               type="button"
               onClick={() => openGuide('tutorial')}
-              className="relative flex items-center gap-1.5 rounded-xl border border-amber-400/55 bg-amber-500/15 px-3 py-1.5 text-xs font-black text-amber-200 transition hover:border-amber-300 hover:bg-amber-500/25 hover:text-white"
+              className="relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/55 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-black text-amber-200 transition hover:border-amber-300 hover:bg-amber-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
             >
-              <BookOpen className="h-3.5 w-3.5 text-amber-300" />
-              <span>게임 가이드</span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <span className="sm:hidden">가이드</span>
+              <span className="hidden sm:inline">게임 가이드</span>
               {!guideSeen && (
-                <span className="ml-0.5 flex h-2 w-2 rounded-full bg-amber-300 animate-ping" />
+                <span className="ml-0.5 flex h-1.5 w-1.5 rounded-full bg-amber-300 animate-ping" />
               )}
             </button>
 
-            {/* Encyclopedia (도감) Button — always accessible in BOTH Play Mode (?play=1) and Admin Mode */}
+            {/* Encyclopedia (도감) Button */}
             <button
               type="button"
               onClick={() => setShowDexModal(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-pink-400/50 bg-pink-500/15 px-3 py-1.5 text-xs font-black text-pink-200 transition hover:border-pink-300 hover:bg-pink-500/25 hover:text-white"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-pink-400/50 bg-pink-500/15 px-2.5 py-1.5 text-[11px] font-black text-pink-200 transition hover:border-pink-300 hover:bg-pink-500/25 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
             >
-              <BookMarked className="h-3.5 w-3.5 text-pink-300" />
-              <span>걸그룹 도감</span>
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-pink-300" />
+              <span className="sm:hidden">도감</span>
+              <span className="hidden sm:inline">걸그룹 도감</span>
             </button>
 
             {/* Strictly hidden in ?play=1 locked mode */}
@@ -462,37 +465,40 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPlayerPreview(true)}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-[#151d33] px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:border-cyan-400 hover:text-white"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-600 bg-[#151d33] px-2 py-1.5 text-[11px] font-extrabold text-slate-200 transition hover:border-cyan-400 hover:text-white sm:gap-1.5 sm:px-3 sm:text-xs"
+                  title="플레이어용 미리보기"
                 >
-                  <Eye className="h-3.5 w-3.5 text-cyan-300" />
-                  <span className="hidden sm:inline">플레이어용 미리보기</span>
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                  <span className="hidden md:inline">플레이어용 미리보기</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowAdminModal(true)}
-                  className="flex items-center gap-1.5 rounded-xl border border-cyan-400/60 bg-cyan-500/20 px-3 py-1.5 text-xs font-black text-cyan-200 transition hover:bg-cyan-500/30"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/20 px-2.5 py-1.5 text-[11px] font-black text-cyan-200 transition hover:bg-cyan-500/30 sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
-                  <Camera className="h-3.5 w-3.5" />
-                  <span>관리 & 배포</span>
+                  <Camera className="h-3.5 w-3.5 shrink-0" />
+                  <span className="sm:hidden">관리</span>
+                  <span className="hidden sm:inline">관리 & 배포</span>
                 </button>
               </>
             )}
 
-            {/* Admin preview return button (ONLY in admin preview, NEVER in ?play=1) */}
+            {/* Admin preview return button */}
             {!isPlayOnly && playerPreview && (
               <button
                 type="button"
                 onClick={() => setPlayerPreview(false)}
-                className="flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/20 px-3 py-1.5 text-xs font-black text-amber-200 hover:bg-amber-500/30"
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 sm:px-3 sm:text-xs"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>관리자 복귀</span>
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="sm:hidden">복귀</span>
+                <span className="hidden sm:inline">관리자 복귀</span>
               </button>
             )}
 
             {isPlayOnly && (
-              <div className="flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-black text-emerald-300">
+              <div className="hidden items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[10px] font-black text-emerald-300 sm:flex">
                 <ShieldCheck className="h-3 w-3" />
                 <span>PLAYER</span>
               </div>
@@ -501,8 +507,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Router */}
-      <main className="pb-12">
+      {/* Main Content Router (Extra bottom safe-area padding for mobile Safari floating bar!) */}
+      <main className="pb-24 sm:pb-12">
         <Suspense
           fallback={
             <div className="flex min-h-[60vh] items-center justify-center text-sm font-black text-cyan-300">

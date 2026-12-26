@@ -410,64 +410,66 @@ export default function ResultBoard({
   const tradeTeamBObj = teams.find((t) => t.id === tradeTeamB);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      {/* Header Banner */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-cyan-500/40 bg-[#121727]/95 px-6 py-5 shadow-2xl">
-        <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
-            <Trophy className="h-3.5 w-3.5" />
-            <span>KOR 2026 · OFFICIAL DEBUT & AWARDS SEASON</span>
+    <div className="mx-auto max-w-7xl px-2.5 py-3 sm:px-4 sm:py-6">
+      {/* Header Banner — Compact on mobile */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-cyan-500/40 bg-[#121727]/95 px-3.5 py-3 shadow-2xl sm:mb-6 sm:gap-4 sm:rounded-3xl sm:px-6 sm:py-5">
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-300 sm:gap-1.5 sm:px-3 sm:py-1 sm:text-xs">
+            <Trophy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <span>KOR 2026 · DEBUT & AWARDS</span>
           </div>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
+          <h1 className="mt-1.5 text-lg font-black text-white sm:mt-2 sm:text-3xl">
             {debutConfirmed
-              ? '🔥 데뷔 완료! 4대 음악방송 배틀 & 공식 시상식'
-              : '🚀 팀 데뷔 준비 — 내 팀 이름·콘셉트 확정 후 시즌 개막!'}
+              ? '🔥 데뷔 완료! 4대 음방 & 공식 시상식'
+              : '🚀 팀 데뷔 준비 — 그룹명·콘셉트 확정'}
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => setShowBoard(true)}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-[#182036] px-4 py-2.5 text-xs font-extrabold text-slate-200 hover:border-cyan-400"
+            className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 sm:flex-initial sm:px-4 sm:py-2.5"
           >
-            <LayoutGrid className="h-4 w-4 text-cyan-300" />
-            <span>전체 드래프트 보드</span>
+            <LayoutGrid className="h-3.5 w-3.5 text-cyan-300 sm:h-4 sm:w-4" />
+            <span>전체 보드</span>
           </button>
           <button
             type="button"
             onClick={onRestart}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:brightness-110"
+            className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-cyan-400 to-pink-400 px-3 py-2 text-xs font-black text-slate-950 hover:brightness-110 sm:flex-initial sm:px-5 sm:py-2.5"
           >
-            <RotateCcw className="h-4 w-4" />
-            <span>새 드래프트 시작</span>
+            <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            <span>새 드래프트</span>
           </button>
         </div>
       </div>
 
-      {/* Navigation Tabs (Music Show Battle & Awards unlock after Team Debut!) */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      {/* Navigation Tabs — Single horizontal strip on mobile (zero vertical stacking!) */}
+      <div className="no-scrollbar mb-3.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:mb-6 sm:flex-wrap sm:gap-2 sm:pb-0">
         {[
-          { id: 'debut', label: '🚀 팀 데뷔 (로스터 포스터)', locked: false },
+          { id: 'debut', short: '🚀 팀 데뷔', label: '🚀 팀 데뷔 (로스터 포스터)', locked: false },
           {
             id: 'battle',
+            short: debutConfirmed ? '📺 4대 음방' : '🔒 4대 음방',
             label: debutConfirmed ? '📺 4대 음방 배틀' : '🔒 4대 음방 배틀 (데뷔 후)',
             locked: !debutConfirmed
           },
           {
             id: 'awards',
+            short: debutConfirmed ? '🏆 시상식' : '🔒 시상식',
             label: debutConfirmed ? '🏆 공식 시상식 & 우승 투표' : '🔒 공식 시상식 (데뷔 후)',
             locked: !debutConfirmed
           },
-          { id: 'radar', label: '📊 구단 5각 레이더 비교', locked: false },
-          { id: 'trade', label: '🤝 사후 1:1 트레이드', locked: false }
+          { id: 'radar', short: '📊 레이더', label: '📊 구단 5각 레이더 비교', locked: false },
+          { id: 'trade', short: '🤝 트레이드', label: '🤝 사후 1:1 트레이드', locked: false }
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             disabled={tab.locked}
             onClick={() => !tab.locked && setActiveTab(tab.id)}
-            className={`rounded-2xl border-2 px-4 py-2.5 text-sm font-black transition ${
+            className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-3 py-2 text-xs font-black transition sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-sm ${
               activeTab === tab.id
                 ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_20px_rgba(34,211,238,0.2)]'
                 : tab.locked
@@ -475,7 +477,8 @@ export default function ResultBoard({
                   : 'border-slate-700/80 bg-[#141b2e] text-slate-300 hover:border-slate-500'
             }`}
           >
-            {tab.label}
+            <span className="sm:hidden">{tab.short}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         ))}
       </div>
@@ -484,27 +487,27 @@ export default function ResultBoard({
           TAB 1: 🚀 팀 데뷔 (ROSTER POSTER + OWN-TEAM LOCK + DEBUT LAUNCH)
          =================================================================== */}
       {activeTab === 'debut' && selectedTeam && (
-        <div className="space-y-5">
-          {/* Debut Launch Banner (when not yet debuted) */}
+        <div className="space-y-3.5 sm:space-y-5">
+          {/* Debut Launch Banner */}
           {!debutConfirmed && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-5 py-4 shadow-[0_0_30px_rgba(244,114,182,0.22)]">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-pink-500 to-amber-400 text-slate-950 shadow">
-                  <Rocket className="h-6 w-6" />
+            <div className="flex flex-col gap-3 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-3.5 py-3 shadow-[0_0_30px_rgba(244,114,182,0.22)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-pink-500 to-amber-400 text-slate-950 shadow sm:h-11 sm:w-11 sm:rounded-2xl">
+                  <Rocket className="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
-                <div>
-                  <div className="text-sm font-black text-white">
-                    내 팀({myOwnedTeam?.name})의 데뷔 그룹명·콘셉트를 정하고 시즌을 개막하세요!
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-white sm:text-sm">
+                    내 팀({myOwnedTeam?.name}) 그룹명·콘셉트를 정하고 시즌 개막!
                   </div>
-                  <div className="text-xs font-semibold text-slate-300">
-                    데뷔 확정 시 4대 음악방송 픽셀 라이브 배틀(뮤뱅·음중·인가·엠카)과 MAMA 스타일 공식 시상식이 열립니다.
+                  <div className="text-[11px] font-semibold text-slate-300 sm:text-xs">
+                    데뷔 확정 시 4대 음악방송 배틀과 공식 시상식이 열립니다.
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleConfirmDebut}
-                className="animate-pulse-glow flex items-center gap-2 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-400 px-6 py-3 text-sm font-black text-slate-950 shadow-xl transition hover:scale-[1.03]"
+                className="animate-pulse-glow flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow-xl transition hover:scale-[1.02] sm:w-auto sm:rounded-2xl sm:px-6 sm:py-3 sm:text-sm"
               >
                 <Rocket className="h-4 w-4" />
                 <span>🎉 팀 데뷔 확정 & 시즌 개막!</span>
@@ -512,9 +515,9 @@ export default function ResultBoard({
             </div>
           )}
 
-          {/* Club Selector + Export Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Club Selector + Export Actions — Horizontal scrollable chips on mobile */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2 sm:pb-0">
               {teams.map((t) => {
                 const st = computeTeamStats(t.roster || []);
                 const syn = computeTeamSynergies(t.roster || []);
@@ -525,18 +528,18 @@ export default function ResultBoard({
                     key={t.id}
                     type="button"
                     onClick={() => setSelectedTeamId(t.id)}
-                    className={`flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 transition ${
+                    className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 transition sm:gap-2 sm:px-3.5 sm:py-2 ${
                       active
                         ? 'border-cyan-400 bg-[#1c2848] text-white'
                         : 'border-slate-700 bg-[#141b2e] text-slate-300 hover:border-slate-500'
                     }`}
                   >
-                    <AgencyLogo agency={t.agency} size={24} />
+                    <AgencyLogo agency={t.agency} size={22} />
                     <span className="text-xs font-black">
                       {t.name}
                       {isMine ? ' (내 팀)' : ''}
                     </span>
-                    {!isMine && <Lock className="h-3 w-3 text-slate-400" />}
+                    {!isMine && <Lock className="h-3 w-3 shrink-0 text-slate-400" />}
                     <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-300">
                       {st.ovr}
                       {syn.totalBonus > 0 ? `+${syn.totalBonus}` : ''}
@@ -546,20 +549,23 @@ export default function ResultBoard({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
               <button
                 type="button"
                 disabled={exportingPng}
                 onClick={handleDownloadPoster}
-                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-5 py-2.5 text-xs font-black text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-3 py-2 text-xs font-black text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-50 sm:gap-2 sm:px-5 sm:py-2.5"
               >
-                <Download className="h-4 w-4" />
-                <span>{exportingPng ? 'PNG 렌더링 중...' : '고화질 PNG 1장 저장'}</span>
+                <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="sm:hidden">{exportingPng ? '저장 중...' : 'PNG 저장'}</span>
+                <span className="hidden sm:inline">
+                  {exportingPng ? 'PNG 렌더링 중...' : '고화질 PNG 1장 저장'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={handleCopyRosterText}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-[#182036] px-4 py-2.5 text-xs font-extrabold text-slate-200 hover:border-cyan-400"
+                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-600 bg-[#182036] px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-cyan-400 sm:px-4 sm:py-2.5"
               >
                 {copiedText ? (
                   <Check className="h-4 w-4 text-emerald-400" />
