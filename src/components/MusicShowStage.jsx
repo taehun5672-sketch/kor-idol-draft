@@ -7,6 +7,7 @@ import {
   pickUniqueDebutSong,
   rollStageBonusEvents
 } from '../data/debutSongs';
+import { ENCORE_PLEDGES, detectHiddenChemistries } from '../data/seasonContent';
 import {
   MUSIC_SHOWS,
   SCORE_CATEGORIES,
@@ -16,6 +17,7 @@ import {
 import { sound, selectGroupTrack } from '../utils/sound';
 import PixelIdolSprite from './PixelIdolSprite';
 import YoutubeInstPlayer from './YoutubeInstPlayer';
+import VolumeMixerButton from './VolumeMixerButton';
 
 // ============================================================================
 // AUTHENTIC BROADCAST SHOW LOGOS (KBS 뮤직뱅크 / MBC 음악중심 / SBS 인기가요 / Mnet 엠카)
@@ -469,12 +471,19 @@ export default function MusicShowStage({
   brandingMap = {},
   teamTracksMap = {},
   teamSongsMap = {},
+  teamPartsMap = {},
+  partFitMap = {},
+  teamEncoreMap = {},
+  promoBuffsMap = {},
+  missionBonusMap = {},
+  albumEra = 1,
   votes = {},
   showResultsMap = {},
   onSaveShowResult
 }) {
   const [activeShowId, setActiveShowId] = useState('inkigayo');
-  const [stagePhase, setStagePhase] = useState('idle'); // 'idle' | 'performing' | 'counting' | 'result'
+  const [stagePhase, setStagePhase] = useState('idle'); // 'idle' | 'performing' | 'counting' | 'result' | 'encore'
+  const [encoreStep, setEncoreStep] = useState(0);
   const [performingIdx, setPerformingIdx] = useState(0);
   const [formationPhase, setFormationPhase] = useState(0); // 0..4
   const [beatTick, setBeatTick] = useState(0);
@@ -601,10 +610,29 @@ export default function MusicShowStage({
 
     const members = (performingEntry.team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
     const bonusEvents = performingEntry.bonusEvents || [];
+    const hiddenChems = detectHiddenChemistries(performingEntry.team.roster || []);
+    const assignedParts = teamPartsMap?.[performingEntry.team.id] || {};
 
     const triggerPhase = (p) => {
       phaseRef.current = p;
       setFormationPhase(p);
+
+      // 3-3: Famous Iconic Duo/Trio Hidden Chemistry Special Stage Dialogue on Phase 1!
+      if (p === 1 && hiddenChems.length > 0) {
+        const chem = hiddenChems[performingIdx % hiddenChems.length];
+        const chemSpeakerId = chem.members.find((id) =>
+          members.some((m) => m.id === id)
+        );
+        const line =
+          chem.stageLines[Math.floor(Math.random() * chem.stageLines.length)];
+        setActiveDialogue({
+          speakerId: chemSpeakerId || members[0]?.id,
+          text: `${chem.title} ${line}`,
+          highlight: true
+        });
+        sound.playHandoffChime();
+        return;
+      }
 
       // Check if a Random Stage Bonus triggers at this phase!
       const matchedBonus = bonusEvents.find(
@@ -626,12 +654,18 @@ export default function MusicShowStage({
         return;
       }
 
-      // Otherwise pop a realistic, varied K-POP idol stage line!
+      // Otherwise pop a realistic, varied K-POP idol stage line (respecting 1-1 assigned part stars!)
       if (members.length) {
-        const speaker =
-          p === 4 && performingEntry.mvp
-            ? performingEntry.mvp
-            : members[(p * 2 + performingIdx) % members.length];
+        let speaker = members[(p * 2 + performingIdx) % members.length];
+        if (p === 2 && assignedParts.killing && IDOL_MAP[assignedParts.killing]) {
+          speaker = IDOL_MAP[assignedParts.killing];
+        } else if (p === 3 && assignedParts.dancebreak && IDOL_MAP[assignedParts.dancebreak]) {
+          speaker = IDOL_MAP[assignedParts.dancebreak];
+        } else if (p === 4 && assignedParts.ending && IDOL_MAP[assignedParts.ending]) {
+          speaker = IDOL_MAP[assignedParts.ending];
+        } else if (p === 4 && performingEntry.mvp) {
+          speaker = performingEntry.mvp;
+        }
         const phaseKey =
           p === 0 ? 'opening' : p === 3 ? 'danceBreak' : p === 4 ? 'ending' : 'mid';
         setActiveDialogue({
@@ -720,6 +754,7 @@ export default function MusicShowStage({
         members,
         synergyBonus: syn.totalBonus,
         songConceptMatched: chosenSong?.conceptId === cId,
+        partBonusBoost: partFitMap?.[t.id]?.bonusChanceBoost || 0,
         conceptId: cId
       });
     });
@@ -730,7 +765,8 @@ export default function MusicShowStage({
       brandingMap,
       votes,
       resolvedSongsMap,
-      stageBonusMap
+      stageBonusMap,
+      { promoBuffsMap, partFitMap, missionBonusMap }
     );
 
     // Assign synth fallback tracks too
@@ -803,14 +839,26 @@ export default function MusicShowStage({
     return (performingEntry.team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
   }, [performingEntry]);
 
+  // 1-1: Respect user-assigned Ending Fairy & Dance Break members directly on stage!
   const mvpIndex = useMemo(() => {
-    if (!performingEntry?.mvp || !stageMembers.length) return Math.floor(stageMembers.length / 2);
+    if (!stageMembers.length) return 0;
+    const assignedEndingId = teamPartsMap?.[performingEntry?.team?.id]?.ending;
+    if (assignedEndingId) {
+      const aIdx = stageMembers.findIndex((m) => m.id === assignedEndingId);
+      if (aIdx >= 0) return aIdx;
+    }
+    if (!performingEntry?.mvp) return Math.floor(stageMembers.length / 2);
     const idx = stageMembers.findIndex((m) => m.id === performingEntry.mvp.id);
     return idx >= 0 ? idx : Math.floor(stageMembers.length / 2);
-  }, [performingEntry, stageMembers]);
+  }, [performingEntry, stageMembers, teamPartsMap]);
 
   const danceAceIndex = useMemo(() => {
     if (!stageMembers.length) return 0;
+    const assignedDbId = teamPartsMap?.[performingEntry?.team?.id]?.dancebreak;
+    if (assignedDbId) {
+      const aIdx = stageMembers.findIndex((m) => m.id === assignedDbId);
+      if (aIdx >= 0) return aIdx;
+    }
     let bestIdx = 0;
     let bestScore = -1;
     stageMembers.forEach((m, i) => {
@@ -821,7 +869,23 @@ export default function MusicShowStage({
       }
     });
     return bestIdx;
-  }, [stageMembers]);
+  }, [stageMembers, teamPartsMap, performingEntry?.team?.id]);
+
+  // 3-2: 1st Place Encore Celebration Timer (cycles encore speech lines!)
+  useEffect(() => {
+    if (stagePhase !== 'encore') return undefined;
+    setEncoreStep(0);
+    const t = setInterval(() => {
+      setEncoreStep((s) => (s + 1) % 3);
+    }, 2200);
+    return () => clearInterval(t);
+  }, [stagePhase]);
+
+  const startEncoreStage = () => {
+    if (!displayedResult?.winner) return;
+    sound.playAwardFanfare();
+    setStagePhase('encore');
+  };
 
   return (
     <div className="space-y-3.5 sm:space-y-6">
@@ -830,7 +894,7 @@ export default function MusicShowStage({
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4 sm:gap-3">
           <div>
             <h2 className="text-base font-black text-white sm:text-xl">
-              📺 대한민국 4대 음악방송 라이브 배틀
+              📺 대한민국 4대 음악방송 라이브 배틀 ({albumEra}집)
             </h2>
             <p className="mt-0.5 text-[11px] font-medium text-slate-400 sm:text-xs">
               방송을 선택해 무대를 펼치세요 · 스탯·시너지·그룹명·컨셉·투표가 모든 점수에 반영됩니다
@@ -971,6 +1035,9 @@ export default function MusicShowStage({
                 <FastForward className="h-3 w-3" />
                 <span>집계표</span>
               </button>
+
+              {/* 4-2: Inline Inst / SFX Volume Mixer */}
+              <VolumeMixerButton compact />
             </div>
           </div>
 
@@ -1227,14 +1294,117 @@ export default function MusicShowStage({
       )}
 
       {/* ===================================================================
+          3-2: 1ST PLACE ENCORE CELEBRATION STAGE (1위 공약 앵콜 무대!)
+         =================================================================== */}
+      {stagePhase === 'encore' && displayedResult?.winner && (() => {
+        const win = displayedResult.winner;
+        const pledgeId = teamEncoreMap?.[win.team.id] || 'bow';
+        const pledge = ENCORE_PLEDGES.find((p) => p.id === pledgeId) || ENCORE_PLEDGES[0];
+        const winMembers = (win.team.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean);
+        const winTheme = CONCEPT_STAGE_THEMES[win.conceptId] || CONCEPT_STAGE_THEMES.highteen;
+        return (
+          <div className="relative overflow-hidden rounded-2xl border-2 border-amber-300 bg-[#090c18] shadow-[0_24px_70px_rgba(251,191,36,0.28)] sm:rounded-3xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/30 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-slate-950 px-3 py-2.5 sm:px-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950 sm:text-xs">
+                  🏆 1ST ENCORE
+                </span>
+                <span className="text-xs font-black text-amber-100 sm:text-sm">
+                  {pledge.banner}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStagePhase('result')}
+                className="rounded-xl border border-amber-300/60 bg-slate-900 px-3 py-1 text-xs font-black text-amber-200 hover:bg-amber-400 hover:text-slate-950"
+              >
+                집계표로 돌아가기
+              </button>
+            </div>
+
+            <div className="relative h-[270px] w-full overflow-hidden sm:h-[360px]">
+              <div className="absolute inset-x-0 top-0 h-[62%]">
+                <PixelLedBackdrop conceptId={win.conceptId} beat={encoreStep} />
+              </div>
+
+              {/* Golden Confetti Shower! */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-around overflow-hidden">
+                {['🎉', '🏆', '✨', '💛', '🩷', '⭐', '🎊', '💎'].map((c, idx) => (
+                  <span
+                    key={idx}
+                    className="anim-confetti text-base sm:text-lg"
+                    style={{ animationDelay: `${idx * 160}ms` }}
+                  >
+                    {c}
+                  </span>
+                ))}
+              </div>
+
+              <div className="pointer-events-none absolute inset-x-0 top-4 z-20 text-center">
+                <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-black/75 px-3 py-1 text-xs font-black text-amber-200">
+                  <AgencyLogo agency={win.team.agency} size={18} />
+                  <span>
+                    {displayedResult.show.name} 1위 · {win.displayName}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="absolute inset-x-0 bottom-0 h-[42%] border-t-4"
+                style={{
+                  backgroundColor: winTheme.floorMain,
+                  borderColor: '#fbbf24'
+                }}
+              />
+
+              {/* Winning Squad Performing Their Chosen 1st-Place Encore Pledge! */}
+              <div className="absolute inset-x-0 bottom-[26px] z-20 flex items-end justify-center gap-1 px-2 sm:bottom-[42px] sm:gap-3">
+                {winMembers.map((m, idx) => {
+                  const speakerIdx = encoreStep % winMembers.length;
+                  const isBowPledge = pledge.id === 'bow';
+                  return (
+                    <div
+                      key={m.id}
+                      className="transition-transform duration-500"
+                      style={{
+                        transform:
+                          isBowPledge && encoreStep % 2 === 1
+                            ? 'translateY(8px) scaleY(0.88)'
+                            : undefined
+                      }}
+                    >
+                      <PixelIdolSprite
+                        idol={m}
+                        liveMaster={liveMaster}
+                        conceptId={win.conceptId}
+                        mode={idx === 0 ? 'trophy' : 'dance'}
+                        size={isMobile ? 'xs' : winMembers.length >= 6 ? 'sm' : 'md'}
+                        speechBubble={
+                          idx === speakerIdx
+                            ? pledge.lines[encoreStep % pledge.lines.length]
+                            : ''
+                        }
+                        speechHighlight={idx === speakerIdx}
+                        bonusActive={idx === 0}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ===================================================================
           SIMPLIFIED INKIGAYO-STYLE BROADCAST SCOREBOARD (Zero clipping on mobile!)
          =================================================================== */}
-      {displayedResult && stagePhase !== 'performing' && stagePhase !== 'counting' && (
+      {displayedResult && stagePhase !== 'performing' && stagePhase !== 'counting' && stagePhase !== 'encore' && (
         <div className="space-y-3.5 sm:space-y-5">
           <div className="overflow-hidden rounded-2xl border-2 border-pink-400/70 bg-gradient-to-br from-[#111738] via-[#161e47] to-[#231442] p-3 shadow-[0_20px_60px_rgba(0,0,0,0.8)] sm:rounded-3xl sm:p-6">
-            {/* Winner Banner — Compact horizontal layout on mobile */}
+            {/* Winner Banner + 3-2 Encore Stage Button! */}
             {displayedResult.winner && (
-              <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/15 px-3 py-2.5 sm:mb-4 sm:gap-3 sm:px-4 sm:py-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/15 px-3 py-2.5 sm:mb-4 sm:gap-3 sm:px-4 sm:py-3">
                 <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                   <div className="hidden sm:block">
                     <MusicShowLogo showId={displayedResult.show.id} size="sm" />
@@ -1242,7 +1412,7 @@ export default function MusicShowStage({
                   <AgencyLogo agency={displayedResult.winner.team.agency} size={isMobile ? 28 : 38} />
                   <div className="min-w-0">
                     <div className="truncate text-[10px] font-black tracking-wider text-amber-300 sm:text-[11px]">
-                      🏆 {displayedResult.show.name} 1위!
+                      🏆 {albumEra}집 {displayedResult.show.name} 1위!
                     </div>
                     <div className="truncate text-sm font-black text-white sm:text-lg">
                       {displayedResult.winner.displayName}{' '}
@@ -1252,10 +1422,19 @@ export default function MusicShowStage({
                     </div>
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <div className="text-[9px] font-bold text-amber-200 sm:text-[10px]">최종 총점</div>
-                  <div className="font-mono text-lg font-black text-amber-300 sm:text-2xl">
-                    {displayedResult.winner.total.toLocaleString()}
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={startEncoreStage}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 px-3 py-1.5 text-[11px] font-black text-slate-950 shadow hover:brightness-110 sm:px-3.5 sm:py-2 sm:text-xs"
+                  >
+                    <span>🎤 1위 앵콜 무대!</span>
+                  </button>
+                  <div className="text-right">
+                    <div className="text-[9px] font-bold text-amber-200 sm:text-[10px]">최종 총점</div>
+                    <div className="font-mono text-lg font-black text-amber-300 sm:text-2xl">
+                      {displayedResult.winner.total.toLocaleString()}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1395,6 +1574,33 @@ export default function MusicShowStage({
                     </div>
                   );
                 })}
+
+                {/* 2-2: SECRET MISSION BONUS ROW (Shown when any club completed a mission!) */}
+                {displayedResult.entries.some((e) => (e.missionBonus || 0) > 0) && (
+                  <>
+                    <div className="sticky left-0 z-10 flex items-center justify-between gap-1 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-2 py-1.5 text-[10px] font-black text-white shadow sm:rounded-xl sm:px-3 sm:py-2 sm:text-xs">
+                      <span className="truncate">🎯 비밀 미션</span>
+                      <span className="shrink-0 rounded bg-black/25 px-1 py-0.5 text-[9px] text-white">
+                        달성
+                      </span>
+                    </div>
+                    {displayedResult.entries.map((entry) => {
+                      const mVal = entry.missionBonus || 0;
+                      return (
+                        <div
+                          key={`mission_${entry.team.id}`}
+                          className={`flex items-center justify-center rounded-lg border px-1.5 py-1.5 font-mono text-xs font-black sm:rounded-xl sm:px-3 sm:py-2 sm:text-base ${
+                            mVal > 0
+                              ? 'border-violet-400/70 bg-violet-500/20 text-violet-200'
+                              : 'border-slate-700/80 bg-slate-900/70 text-slate-500'
+                          }`}
+                        >
+                          {mVal > 0 ? `+${mVal.toLocaleString()}` : '-'}
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
 
                 {/* TOTAL SCORE ROW */}
                 <div className="sticky left-0 z-10 flex items-center justify-center rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 px-2 py-2 text-xs font-black text-white shadow sm:rounded-xl sm:px-3 sm:py-3 sm:text-sm">

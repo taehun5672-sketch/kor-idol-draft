@@ -19,17 +19,32 @@ import {
   Square,
   Music2,
   Shuffle,
-  Play
+  Play,
+  Crown,
+  Newspaper,
+  Calendar,
+  Flame,
+  Target
 } from 'lucide-react';
 import { IDOL_MAP, STAT_META } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
 import {
-  DEBUT_SONGS,
   DEBUT_SONG_MAP,
   getFreshDebutSongOptions,
   pickUniqueDebutSong,
   rememberUsedSongIds
 } from '../data/debutSongs';
+import {
+  ENCORE_PLEDGES,
+  PART_SLOTS,
+  PROMO_SCHEDULES,
+  autoAssignParts,
+  createMediaFeedItem,
+  evaluatePartAllocation,
+  evaluateSecretMission,
+  resolvePromoSchedule,
+  saveToHallOfFame
+} from '../data/seasonContent';
 import PhotoCard from '../components/PhotoCard';
 import RadarChart from '../components/RadarChart';
 import DraftBoardModal from '../components/DraftBoardModal';
@@ -104,12 +119,14 @@ export default function ResultBoard({
   currentUid,
   onSyncState,
   onInspect,
-  onRestart
+  onRestart,
+  onOpenHallOfFame
 }) {
   const {
     teams = [],
     picks = [],
     settings = {},
+    missions = {},
     votes = {},
     tradeHistory = [],
     pendingTrades = []
@@ -176,17 +193,81 @@ export default function ResultBoard({
     return init;
   });
 
-  // 4 Music Shows results tracker: { musicbank, musiccore, inkigayo, mcountdown }
-  const [showResultsMap, setShowResultsMap] = useState({});
+  // 1-3: Season 1 (1집 데뷔) vs Season 2 (2집 컴백!) era tracker
+  const [albumEra, setAlbumEra] = useState(1); // 1 | 2
+  const [comebackDrafting, setComebackDrafting] = useState(false);
+
+  // Combined 1집 + 2집 Music Shows results tracker (keys: s1_musicbank.. & s2_musicbank..)
+  const [allShowResultsMap, setAllShowResultsMap] = useState({});
   const [awardsCompleted, setAwardsCompleted] = useState(false);
   const [previewSongId, setPreviewSongId] = useState(null);
   const [previewUseSynth, setPreviewUseSynth] = useState(false);
+  const [hofSavedToast, setHofSavedToast] = useState('');
+
+  // 1-1: Part Allocation per team (killing, highnote, dancebreak, ending)
+  const [teamPartsMap, setTeamPartsMap] = useState(() => {
+    const map = {};
+    teams.forEach((t) => {
+      map[t.id] = t.presetParts || autoAssignParts(t.roster || []);
+    });
+    return map;
+  });
+
+  // 3-2: 1st Place Encore Pledge per team
+  const [teamEncoreMap, setTeamEncoreMap] = useState(() => {
+    const map = {};
+    teams.forEach((t, idx) => {
+      map[t.id] = t.presetEncore || ENCORE_PLEDGES[idx % ENCORE_PLEDGES.length].id;
+    });
+    return map;
+  });
+
+  // 1-2: Special Promo Schedules per album era (up to 2 schedules per era for user's team + AI buffs)
+  const [eraPromoLogs, setEraPromoLogs] = useState({ 1: [], 2: [] });
+  const [eraPromoBuffs, setEraPromoBuffs] = useState({ 1: {}, 2: {} });
+
+  // 3-1: Real-Time Entertainment News & Fandom Community Reactions Feed
+  const [mediaFeed, setMediaFeed] = useState(() => {
+    const ownerTeam = teams.find((t) => !t.isAi) || teams[0];
+    if (!ownerTeam) return [];
+    const center = (ownerTeam.roster || []).map((id) => IDOL_MAP[id]).filter(Boolean)[0];
+    return [
+      createMediaFeedItem('debut', {
+        groupName: brandingMap[ownerTeam.id]?.groupName || ownerTeam.name,
+        songTitle: 'DEBUT SINGLE',
+        centerName: center?.name || '센터',
+        conceptLabel: '드림 걸그룹'
+      })
+    ];
+  });
+  const [showNewsFeed, setShowNewsFeed] = useState(true);
+
+  const pushMediaNews = (type, payload) => {
+    setMediaFeed((prev) => [createMediaFeedItem(type, payload), ...prev].slice(0, 12));
+  };
+
+  // Current era's 4-show results slice (keyed by showId for MusicShowStage!)
+  const eraPrefix = `s${albumEra}_`;
+  const currentEraShowResults = useMemo(() => {
+    const slice = {};
+    Object.entries(allShowResultsMap).forEach(([k, v]) => {
+      if (k.startsWith(eraPrefix)) {
+        slice[k.slice(eraPrefix.length)] = v;
+      }
+    });
+    return slice;
+  }, [allShowResultsMap, eraPrefix]);
 
   // Assign every team a unique real K-POP Official Inst debut song (no overlap!)
   const [teamSongsMap, setTeamSongsMap] = useState(() => {
     const usedSongIds = new Set();
     const map = {};
     teams.forEach((t) => {
+      if (t.presetSongId && DEBUT_SONG_MAP[t.presetSongId]) {
+        map[t.id] = DEBUT_SONG_MAP[t.presetSongId];
+        usedSongIds.add(t.presetSongId);
+        return;
+      }
       const br = brandingMap[t.id] || { conceptId: 'highteen' };
       map[t.id] = pickUniqueDebutSong(br.conceptId || 'highteen', usedSongIds);
     });
@@ -343,13 +424,185 @@ export default function ResultBoard({
     setTeamSongsMap((prev) => ({ ...prev, [teamId]: songObj }));
   };
 
+  // 1-1: Evaluate part allocation fit for every team
+  const partFitMap = useMemo(() => {
+    const m = {};
+    teams.forEach((t) => {
+      m[t.id] = evaluatePartAllocation(teamPartsMap[t.id], t.roster || []);
+    });
+    return m;
+  }, [teams, teamPartsMap]);
+
+  // 2-2: Evaluate Secret Mission completion for every team (only when missionsEnabled === true)
+  const missionEvalMap = useMemo(() => {
+    const m = {};
+    if (!settings.missionsEnabled) return m;
+    teams.forEach((t) => {
+      const mid = missions?.[t.id];
+      if (mid) {
+        m[t.id] = evaluateSecretMission(mid, t.roster || []);
+      }
+    });
+    return m;
+  }, [teams, missions, settings.missionsEnabled]);
+
+  const missionBonusMap = useMemo(() => {
+    const m = {};
+    Object.entries(missionEvalMap).forEach(([tid, ev]) => {
+      m[tid] = ev?.earnedPts || 0;
+    });
+    return m;
+  }, [missionEvalMap]);
+
+  const selectedPartEval = partFitMap[selectedTeam?.id] || {
+    grades: {},
+    sCount: 0,
+    fitBonus: 0,
+    bonusChanceBoost: 0
+  };
+  const selectedMissionEval = missionEvalMap[selectedTeam?.id] || null;
+
+  const updateTeamPart = (teamId, slotKey, idolId) => {
+    if (!canEditSelectedTeam || teamId !== selectedTeam?.id) return;
+    setTeamPartsMap((prev) => ({
+      ...prev,
+      [teamId]: {
+        ...(prev[teamId] || {}),
+        [slotKey]: idolId
+      }
+    }));
+  };
+
+  const handleAutoParts = (teamId) => {
+    if (!canEditSelectedTeam || teamId !== selectedTeam?.id) return;
+    setTeamPartsMap((prev) => ({
+      ...prev,
+      [teamId]: autoAssignParts(selectedTeam?.roster || [])
+    }));
+  };
+
+  // 1-2: Run a Special Promo Schedule for user's team (max 2 per album era) + rival AI promos
+  const handleRunPromoSchedule = (scheduleId) => {
+    if (!myOwnedTeam) return;
+    const usedList = eraPromoLogs[albumEra] || [];
+    if (usedList.length >= 2) return;
+    if (usedList.some((x) => x.scheduleId === scheduleId)) return;
+
+    const myName = brandingMap[myOwnedTeam.id]?.groupName || myOwnedTeam.name;
+    const res = resolvePromoSchedule(scheduleId, myOwnedTeam, myName);
+    sound.playBonusChime(res.grade === 'S' ? 'super' : 'normal');
+
+    setEraPromoLogs((prev) => ({
+      ...prev,
+      [albumEra]: [...(prev[albumEra] || []), res]
+    }));
+
+    // Accumulate buffs for user + realistic 1 random promo buff for AI rivals on schedule #1
+    setEraPromoBuffs((prev) => {
+      const curEra = { ...(prev[albumEra] || {}) };
+      const curMine = { ...(curEra[myOwnedTeam.id] || {}) };
+      Object.entries(res.appliedBoosts).forEach(([k, v]) => {
+        curMine[k] = +((curMine[k] || 0) + v).toFixed(2);
+      });
+      curEra[myOwnedTeam.id] = curMine;
+
+      // Also simulate AI rival promo so AI clubs stay competitive!
+      teams.forEach((t, idx) => {
+        if (t.id === myOwnedTeam.id) return;
+        const aiSched = PROMO_SCHEDULES[(idx + usedList.length + albumEra) % PROMO_SCHEDULES.length];
+        const aiRes = resolvePromoSchedule(aiSched.id, t, brandingMap[t.id]?.groupName || t.name);
+        const curAi = { ...(curEra[t.id] || {}) };
+        Object.entries(aiRes.appliedBoosts).forEach(([k, v]) => {
+          curAi[k] = +((curAi[k] || 0) + v * 0.72).toFixed(2);
+        });
+        curEra[t.id] = curAi;
+      });
+
+      return { ...prev, [albumEra]: curEra };
+    });
+
+    pushMediaNews('promo', {
+      headline: res.headline,
+      grade: res.grade,
+      title: res.title,
+      aceName: res.aceName
+    });
+  };
+
+  // 1-3: Launch Season 2 Comeback (2집 활동 시작 — 새 콘셉트 & 새 타이틀곡!)
+  const handleStartSeason2Comeback = () => {
+    setAlbumEra(2);
+    setComebackDrafting(true);
+    setDebutStep('branding');
+    setActiveTab('debut');
+    if (myOwnedTeam) setSelectedTeamId(myOwnedTeam.id);
+
+    // Reroll fresh 2nd-album songs for every team (AI teams also rotate concept & song!)
+    const usedIds = new Set(Object.values(teamSongsMap).map((s) => s?.id).filter(Boolean));
+    setTeamSongsMap((prev) => {
+      const next = { ...prev };
+      teams.forEach((t) => {
+        const cId = brandingMap[t.id]?.conceptId || 'highteen';
+        next[t.id] = pickUniqueDebutSong(cId, usedIds);
+      });
+      return next;
+    });
+    const myConcept = brandingMap[myOwnedTeam?.id]?.conceptId || 'highteen';
+    setRecommendedSongs(getFreshDebutSongOptions(myConcept, 3, usedIds));
+    sound.playRouletteWin();
+  };
+
+  // 2-3: Save my debuted girl group into Hall of Fame!
+  const handleSaveToHallOfFame = () => {
+    if (!myOwnedTeam) return;
+    const br = brandingMap[myOwnedTeam.id] || { groupName: myOwnedTeam.name, conceptId: 'highteen' };
+    const song = teamSongsMap[myOwnedTeam.id];
+    const myCrowns = Object.values(allShowResultsMap).filter(
+      (sr) => sr?.winner?.team?.id === myOwnedTeam.id
+    ).length;
+    const daesangWinnerId = awards.find((a) => a.scope === 'daesang')?.winnerTeam?.id;
+
+    saveToHallOfFame({
+      id: `my_${myOwnedTeam.id}_${(br.groupName || myOwnedTeam.name).replace(/\s+/g, '')}`,
+      groupName: br.groupName || myOwnedTeam.name,
+      clubName: myOwnedTeam.name,
+      agency: myOwnedTeam.agency,
+      conceptId: br.conceptId || 'highteen',
+      songId: song?.id || null,
+      parts: teamPartsMap[myOwnedTeam.id] || null,
+      encorePledge: teamEncoreMap[myOwnedTeam.id] || 'bow',
+      roster: myOwnedTeam.roster || [],
+      crowns: myCrowns,
+      daesang: daesangWinnerId === myOwnedTeam.id
+    });
+    sound.playAwardFanfare();
+    setHofSavedToast(`👑 '${br.groupName || myOwnedTeam.name}' 명예의 전당 등록 완료!`);
+    setTimeout(() => setHofSavedToast(''), 3200);
+  };
+
   const handleConfirmDebut = () => {
     setPreviewSongId(null);
     sound.stopStageBgm();
-    // Remember used songs so future drafts serve fresh non-repeating recommendations!
     rememberUsedSongIds(Object.values(teamSongsMap).map((s) => s?.id).filter(Boolean));
     setDebutConfirmed(true);
+    const wasComeback = comebackDrafting;
+    setComebackDrafting(false);
     sound.playRouletteWin();
+
+    if (myOwnedTeam) {
+      const br = brandingMap[myOwnedTeam.id] || { groupName: myOwnedTeam.name, conceptId: 'highteen' };
+      const cLabel =
+        CONCEPT_PRESETS.find((c) => c.id === br.conceptId)?.label || '청량 하이틴';
+      const song = teamSongsMap[myOwnedTeam.id];
+      const center = IDOL_MAP[teamPartsMap[myOwnedTeam.id]?.killing] || IDOL_MAP[myOwnedTeam.roster?.[0]];
+      pushMediaNews(wasComeback ? 'comeback' : 'debut', {
+        groupName: br.groupName || myOwnedTeam.name,
+        songTitle: song?.title || 'TITLE TRACK',
+        centerName: center?.name || '센터',
+        conceptLabel: cLabel
+      });
+    }
+
     onSyncState({
       ...gameState,
       debutConfirmed: true
@@ -358,7 +611,18 @@ export default function ResultBoard({
   };
 
   const handleShowComplete = (showId, resultObj) => {
-    setShowResultsMap((prev) => ({ ...prev, [showId]: resultObj }));
+    const key = `${eraPrefix}${showId}`;
+    setAllShowResultsMap((prev) => ({ ...prev, [key]: resultObj }));
+    if (resultObj?.winner) {
+      pushMediaNews('show_win', {
+        showName: `${albumEra}집 ${resultObj.show.name}`,
+        groupName: resultObj.winner.displayName,
+        total: resultObj.winner.total,
+        stageBonus: resultObj.winner.stageBonus || 0,
+        mvpName: resultObj.winner.mvp?.name || '센터',
+        songTitle: resultObj.winner.song?.title || '타이틀곡'
+      });
+    }
   };
 
   const teamAObj = teams.find((t) => t.id === compareA) || teams[0];
@@ -366,10 +630,10 @@ export default function ResultBoard({
   const statsA = useMemo(() => computeTeamStats(teamAObj?.roster || []), [teamAObj]);
   const statsB = useMemo(() => computeTeamStats(teamBObj?.roster || []), [teamBObj]);
 
-  // 7 Official KOR Awards (4 Individual + 2 Team + 1 Grand Prize MAMA Daesang)
+  // 7 Official KOR Awards (combines Season 1 + Season 2 shows for Year-End Daesang!)
   const awards = useMemo(
-    () => computeAwards(teams, picks, settings.draftMode, brandingMap, showResultsMap),
-    [teams, picks, settings.draftMode, brandingMap, showResultsMap]
+    () => computeAwards(teams, picks, settings.draftMode, brandingMap, allShowResultsMap),
+    [teams, picks, settings.draftMode, brandingMap, allShowResultsMap]
   );
 
   // Vote tallies
@@ -469,7 +733,8 @@ export default function ResultBoard({
 
     setTradeMemberA('');
     setTradeMemberB('');
-    setShowResultsMap({});
+    setAllShowResultsMap({});
+    pushMediaNews('trade', { text: logItem.text });
     setTradeFeedback({
       type: 'accept',
       text:
@@ -579,13 +844,29 @@ export default function ResultBoard({
             <span>KOR 2026 · OFFICIAL DEBUT & AWARDS</span>
           </div>
           <h1 className="truncate text-sm font-black text-white sm:mt-1.5 sm:text-2xl">
-            {debutConfirmed
-              ? '🔥 데뷔 완료! 4대 음방 & 시상식'
-              : '🚀 팀 데뷔 — 그룹명·콘셉트 확정'}
+            {gameState.isAllStarChampionship
+              ? '👑 명예의 전당 · 역대 걸그룹 왕중왕전'
+              : comebackDrafting
+                ? '🔥 시즌 2 컴백! 2집 콘셉트 · 신곡 확정'
+                : debutConfirmed
+                  ? `🔥 ${albumEra}집 활동 중! 4대 음방 & 시상식`
+                  : '🚀 팀 데뷔 — 그룹명·콘셉트·타이틀곡 확정'}
           </h1>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {debutConfirmed && (
+            <button
+              type="button"
+              onClick={handleSaveToHallOfFame}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-yellow-400/60 bg-yellow-500/20 px-2.5 py-1.5 text-[11px] font-black text-yellow-200 hover:bg-yellow-500/30 sm:px-3.5 sm:py-2 sm:text-xs"
+              title="내 걸그룹을 명예의 전당에 등록"
+            >
+              <Crown className="h-3.5 w-3.5 text-yellow-300" />
+              <span className="hidden sm:inline">명예의 전당 등록</span>
+              <span className="sm:hidden">전당</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowBoard(true)}
@@ -604,6 +885,73 @@ export default function ResultBoard({
           </button>
         </div>
       </div>
+
+      {/* Hall of Fame Save Toast */}
+      {hofSavedToast && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-yellow-400/70 bg-yellow-500/20 px-4 py-2.5 text-xs font-black text-yellow-100 shadow-lg">
+          <span>{hofSavedToast}</span>
+          {onOpenHallOfFame && (
+            <button
+              type="button"
+              onClick={onOpenHallOfFame}
+              className="rounded-lg bg-yellow-400 px-3 py-1 text-[11px] font-black text-slate-950 hover:brightness-110"
+            >
+              👑 왕중왕전 열기 →
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 3-1: REAL-TIME ENTERTAINMENT NEWS & FANDOM COMMUNITY REACTIONS TICKER */}
+      {mediaFeed.length > 0 && (
+        <div className="mb-3 overflow-hidden rounded-2xl border border-slate-700/80 bg-[#11172a]/95 shadow-lg sm:mb-4">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/60 px-3 py-1.5 sm:px-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-black text-cyan-300">
+              <Newspaper className="h-3.5 w-3.5 text-pink-400" />
+              <span>📰 실시간 연예 속보 & 팬덤 커뮤니티 반응</span>
+              <span className="rounded-full bg-pink-500/20 px-1.5 py-0.5 text-[9px] text-pink-200">
+                LIVE {mediaFeed.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewsFeed((v) => !v)}
+              className="text-[10px] font-bold text-slate-400 hover:text-white"
+            >
+              {showNewsFeed ? '접기 ▲' : '펼치기 ▼'}
+            </button>
+          </div>
+
+          {showNewsFeed && (
+            <div className="divide-y divide-slate-800/70 px-3 py-2 sm:px-4">
+              {mediaFeed.slice(0, 2).map((item) => (
+                <div key={item.id} className="py-1.5 first:pt-0.5 last:pb-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-black ${item.tagColor}`}
+                    >
+                      {item.tag}
+                    </span>
+                    <span className="text-[11px] font-black text-white sm:text-xs">
+                      {item.headline}
+                    </span>
+                    <span className="ml-auto text-[9.5px] font-semibold text-slate-500">
+                      {item.time}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-col gap-0.5 pl-1 text-[10px] font-medium text-slate-300 sm:flex-row sm:flex-wrap sm:gap-x-4 sm:text-[11px]">
+                    {item.comments.map((cmt, ci) => (
+                      <span key={ci} className="truncate">
+                        💬 {cmt}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Navigation Tabs — Single horizontal strip on mobile (zero vertical stacking!) */}
       <div className="no-scrollbar mb-3.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:mb-6 sm:flex-wrap sm:gap-2 sm:pb-0">
@@ -916,6 +1264,155 @@ export default function ResultBoard({
                     });
                   })()}
                 </div>
+                {/* 2-2: Secret Mission Achievement Pill (when missionsEnabled === true) */}
+                {selectedMissionEval && (
+                  <div
+                    className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      selectedMissionEval.done
+                        ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
+                        : 'border-slate-700 bg-slate-900/80 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-black">
+                      <Target className="h-3.5 w-3.5 text-amber-300" />
+                      <span>
+                        비밀 미션: {selectedMissionEval.icon} {selectedMissionEval.title}
+                      </span>
+                      <span className="text-[10px] font-semibold opacity-80">
+                        ({selectedMissionEval.desc})
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-black ${
+                        selectedMissionEval.done
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {selectedMissionEval.done
+                        ? `✅ 달성! 음방 +${selectedMissionEval.bonusPts}점`
+                        : `진행 ${selectedMissionEval.progress}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* 1-1 PART ALLOCATION & 3-2 1ST PLACE ENCORE PLEDGE STUDIO */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-violet-500/40 bg-[#12182b] p-3.5 sm:gap-4 sm:px-5 sm:py-4 lg:grid-cols-12">
+                {/* 1-1: 4 Highlight Parts */}
+                <div className="space-y-2.5 lg:col-span-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-violet-300">
+                      <span>🎯 파트 배분 (무대 센터 · 보너스 확률 반영!)</span>
+                      <span className="rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200">
+                        S등급 {selectedPartEval.sCount}/4 · 보너스확률 +
+                        {Math.round((selectedPartEval.bonusChanceBoost || 0) * 100)}%
+                      </span>
+                    </div>
+                    {canEditSelectedTeam && (
+                      <button
+                        type="button"
+                        onClick={() => handleAutoParts(selectedTeam.id)}
+                        className="rounded-lg border border-violet-400/50 bg-violet-500/15 px-2.5 py-1 text-[10px] font-black text-violet-200 hover:bg-violet-500/30"
+                      >
+                        ✨ 자동 최적 배정
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {PART_SLOTS.map((slot) => {
+                      const assignedId = teamPartsMap[selectedTeam.id]?.[slot.key] || '';
+                      const gradeInfo = selectedPartEval.grades?.[slot.key];
+                      const gradeColor =
+                        gradeInfo?.grade === 'S'
+                          ? 'bg-amber-400 text-slate-950'
+                          : gradeInfo?.grade === 'A'
+                            ? 'bg-cyan-400 text-slate-950'
+                            : 'bg-slate-700 text-slate-200';
+                      return (
+                        <div
+                          key={slot.key}
+                          className="rounded-xl border border-slate-700/80 bg-[#0e1424] p-2"
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-black text-white">{slot.label}</span>
+                            {gradeInfo && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[9px] font-black ${gradeColor}`}
+                              >
+                                {gradeInfo.grade} · {gradeInfo.score}
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            disabled={!canEditSelectedTeam}
+                            value={assignedId}
+                            onChange={(e) =>
+                              updateTeamPart(selectedTeam.id, slot.key, e.target.value)
+                            }
+                            className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-[11px] font-black text-cyan-200 outline-none disabled:opacity-55"
+                          >
+                            {(selectedTeam.roster || []).map((id) => {
+                              const m = IDOL_MAP[id];
+                              return m ? (
+                                <option key={id} value={id}>
+                                  {m.name} ({m.group})
+                                </option>
+                              ) : null;
+                            })}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3-2: 1st Place Music Show Encore Pledge Selector */}
+                <div className="flex flex-col justify-between space-y-2 border-t border-slate-800 pt-2.5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+                  <div className="text-xs font-black text-amber-300">
+                    🎤 음방 1위 앵콜 공약 선택 (3종)
+                  </div>
+                  <div className="space-y-1.5">
+                    {ENCORE_PLEDGES.map((pl) => {
+                      const active =
+                        (teamEncoreMap[selectedTeam.id] || 'bow') === pl.id;
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          disabled={!canEditSelectedTeam}
+                          onClick={() =>
+                            canEditSelectedTeam &&
+                            setTeamEncoreMap((prev) => ({
+                              ...prev,
+                              [selectedTeam.id]: pl.id
+                            }))
+                          }
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left transition disabled:opacity-55 ${
+                            active
+                              ? 'border-amber-400 bg-amber-500/15 text-white'
+                              : 'border-slate-700 bg-[#0e1424] text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-black">
+                              {pl.icon} {pl.title}
+                            </div>
+                            <div className="truncate text-[10px] font-semibold text-slate-400">
+                              {pl.desc}
+                            </div>
+                          </div>
+                          {active && (
+                            <span className="shrink-0 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-950">
+                              선택됨
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* LIVE PIXEL SQUAD DEBUT PREVIEW BAR */}
@@ -973,11 +1470,21 @@ export default function ResultBoard({
                   })}
                 </div>
 
-                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                  {comebackDrafting && (
+                    <button
+                      type="button"
+                      onClick={handleConfirmDebut}
+                      className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-500 via-pink-500 to-amber-400 px-5 py-2.5 text-xs font-black text-white shadow-lg hover:brightness-110 sm:w-auto"
+                    >
+                      <Flame className="h-4 w-4" />
+                      <span>🔥 2집 컴백 확정 & 4대 음방 출격!</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setDebutStep('poster')}
-                    className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/15 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/25 sm:w-auto"
+                    className="ml-auto flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/15 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/25 sm:w-auto"
                   >
                     <span>2️⃣ 데뷔 포스터 & PNG 저장 보기 →</span>
                   </button>
@@ -1174,19 +1681,139 @@ export default function ResultBoard({
       )}
 
       {/* ===================================================================
-          TAB 2: 📺 4대 음악방송 픽셀 라이브 배틀 (뮤뱅 · 음중 · 인가 · 엠카)
+          TAB 2: 📺 4대 음악방송 픽셀 라이브 배틀 + 1-2 스페셜 스케줄 + 1-3 시즌 2 컴백!
          =================================================================== */}
       {activeTab === 'battle' && debutConfirmed && (
-        <MusicShowStage
-          teams={teams}
-          brandingMap={brandingMap}
-          teamTracksMap={teamTracksMap}
-          teamSongsMap={teamSongsMap}
-          votes={votes}
-          liveMaster={liveMaster}
-          showResultsMap={showResultsMap}
-          onSaveShowResult={handleShowComplete}
-        />
+        <div className="space-y-4">
+          {/* 1-3: Album Era Switcher & Season 2 Comeback Banner! */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-500/45 bg-gradient-to-r from-[#161a33] via-[#1c1636] to-[#121727] px-4 py-3 shadow-lg">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-xs font-black">
+                <button
+                  type="button"
+                  onClick={() => setAlbumEra(1)}
+                  className={`rounded-lg px-3 py-1 transition ${
+                    albumEra === 1
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  💿 1집 데뷔 활동 ({Object.keys(allShowResultsMap).filter((k) => k.startsWith('s1_')).length}/4)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      albumEra === 1 &&
+                      Object.keys(allShowResultsMap).filter((k) => k.startsWith('s2_')).length === 0
+                    ) {
+                      handleStartSeason2Comeback();
+                    } else {
+                      setAlbumEra(2);
+                    }
+                  }}
+                  className={`rounded-lg px-3 py-1 transition ${
+                    albumEra === 2
+                      ? 'bg-gradient-to-r from-pink-500 to-violet-500 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  🔥 2집 컴백 활동 ({Object.keys(allShowResultsMap).filter((k) => k.startsWith('s2_')).length}/4)
+                </button>
+              </div>
+              <span className="text-[11px] font-bold text-slate-300">
+                1집+2집 누적 관왕이 연말 대상(DAESANG)에 합산됩니다!
+              </span>
+            </div>
+
+            {albumEra === 1 &&
+              Object.keys(allShowResultsMap).filter((k) => k.startsWith('s1_')).length >= 1 && (
+                <button
+                  type="button"
+                  onClick={handleStartSeason2Comeback}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-500 via-pink-500 to-amber-400 px-3.5 py-2 text-xs font-black text-white shadow-lg transition hover:scale-[1.02]"
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>🔥 시즌 2 컴백! (새 콘셉트·신곡)</span>
+                </button>
+              )}
+          </div>
+
+          {/* 1-2: SPECIAL PROMO SCHEDULE PANEL (2 Slots per Album Era!) */}
+          <div className="rounded-2xl border border-cyan-500/35 bg-[#12182b]/95 p-3.5 shadow-lg sm:p-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-black text-cyan-300 sm:text-sm">
+                <Calendar className="h-4 w-4 text-pink-400" />
+                <span>
+                  📅 {albumEra}집 스페셜 프로모션 스케줄 (
+                  {(eraPromoLogs[albumEra] || []).length}/2 완료)
+                </span>
+              </div>
+              <span className="text-[10px] font-semibold text-slate-400 sm:text-xs">
+                음방 시작 전 스케줄을 돌리면 해당 부문 점수가 버프됩니다!
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {PROMO_SCHEDULES.map((sched) => {
+                const doneItem = (eraPromoLogs[albumEra] || []).find(
+                  (x) => x.scheduleId === sched.id
+                );
+                const maxedOut = (eraPromoLogs[albumEra] || []).length >= 2;
+                return (
+                  <button
+                    key={sched.id}
+                    type="button"
+                    disabled={Boolean(doneItem) || maxedOut}
+                    onClick={() => handleRunPromoSchedule(sched.id)}
+                    className={`flex flex-col items-start justify-between gap-1 rounded-xl border-2 p-2.5 text-left transition ${
+                      doneItem
+                        ? 'border-emerald-400/70 bg-emerald-500/15'
+                        : maxedOut
+                          ? 'border-slate-800 bg-slate-950/60 opacity-45'
+                          : 'border-slate-700/80 bg-[#171f34] hover:border-cyan-400 hover:bg-[#1c2640]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="text-xs font-black text-white">
+                        {sched.icon} {sched.title}
+                      </span>
+                      {doneItem ? (
+                        <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-slate-950">
+                          {doneItem.grade}등급!
+                        </span>
+                      ) : (
+                        <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-black text-cyan-200">
+                          {sched.buffLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-medium leading-snug text-slate-400">
+                      {doneItem ? `✨ ${doneItem.aceName} 활약 완료!` : sched.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <MusicShowStage
+            teams={teams}
+            brandingMap={brandingMap}
+            teamTracksMap={teamTracksMap}
+            teamSongsMap={teamSongsMap}
+            teamPartsMap={teamPartsMap}
+            partFitMap={partFitMap}
+            teamEncoreMap={teamEncoreMap}
+            promoBuffsMap={eraPromoBuffs[albumEra] || {}}
+            missionBonusMap={missionBonusMap}
+            albumEra={albumEra}
+            votes={votes}
+            liveMaster={liveMaster}
+            showResultsMap={currentEraShowResults}
+            onSaveShowResult={handleShowComplete}
+          />
+        </div>
       )}
 
       {/* ===================================================================

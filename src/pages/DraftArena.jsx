@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { IDOLS, IDOL_MAP, STAT_META } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
+import { evaluateSecretMission } from '../data/seasonContent';
 import PhotoCard from '../components/PhotoCard';
 import DraftBoardModal from '../components/DraftBoardModal';
 import {
@@ -1988,6 +1989,40 @@ export default function DraftArena({
                     .join(' · ')}
                 </div>
               )}
+
+              {/* 2-2: Secret Mission Live Progress Card (when missionsEnabled === true) */}
+              {settings.missionsEnabled && gameState.missions?.[myTeam.id] && (() => {
+                const mEval = evaluateSecretMission(
+                  gameState.missions[myTeam.id],
+                  myTeam.roster || []
+                );
+                if (!mEval) return null;
+                return (
+                  <div
+                    className={`mt-2.5 rounded-xl border px-2.5 py-2 text-[11px] ${
+                      mEval.done
+                        ? 'border-amber-400/70 bg-amber-500/15 text-amber-100'
+                        : 'border-violet-400/40 bg-violet-500/10 text-violet-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 font-black">
+                      <span>
+                        🎯 비밀 미션: {mEval.icon} {mEval.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] ${
+                          mEval.done
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900/90 text-violet-200'
+                        }`}
+                      >
+                        {mEval.done ? `✅ +${mEval.bonusPts}점` : mEval.progress}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[10px] font-semibold opacity-80">{mEval.desc}</div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

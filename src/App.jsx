@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen, Tv, Trophy } from 'lucide-react';
+import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen, Tv, Trophy, Crown } from 'lucide-react';
 import {
   createOnlineRoom,
   ensureAnonymousAuth,
@@ -11,9 +11,11 @@ import {
 } from './firebase/config';
 import { IDOLS } from './data/idols';
 import { AGENCIES } from './data/agencyLogos';
+import { assignSecretMissions } from './data/seasonContent';
 import { buildDraftSchedule, shuffleArray } from './utils/draftLogic';
 import LobbyFlow from './pages/LobbyFlow';
 import InspectModal from './components/InspectModal';
+import VolumeMixerButton from './components/VolumeMixerButton';
 
 // 4-2: Lazy-loaded heavy routes & modals for fast initial ?play=1 load
 const DraftArena = lazy(() => import('./pages/DraftArena'));
@@ -21,6 +23,7 @@ const ResultBoard = lazy(() => import('./pages/ResultBoard'));
 const AdminPhotoModal = lazy(() => import('./components/AdminPhotoModal'));
 const IdolDexModal = lazy(() => import('./components/IdolDexModal'));
 const GuideModal = lazy(() => import('./components/GuideModal'));
+const HallOfFameModal = lazy(() => import('./components/HallOfFameModal'));
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -58,6 +61,7 @@ export default function App() {
   // Read-only modals (available in BOTH Admin & Play-Only ?play=1 modes)
   const [showDexModal, setShowDexModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [showHofModal, setShowHofModal] = useState(false);
   const [guideInitialTab, setGuideInitialTab] = useState('tutorial');
   const [guideSeen, setGuideSeen] = useState(() => {
     try {
@@ -177,11 +181,14 @@ export default function App() {
           }
         : null;
 
+    const missions = settings.missionsEnabled ? assignSecretMissions(teams) : {};
+
     setLocalGame({
       phase: 'arena',
       stage: initialStage,
       settings,
       teams,
+      missions,
       draftOrder: order,
       roundOrders,
       picks: [],
@@ -189,7 +196,7 @@ export default function App() {
         {
           id: `welcome_${Date.now()}`,
           system: true,
-          text: `🎉 KOR 2026 IDOL DRAFT ARENA에 오신 것을 환영합니다! (${teams.length}개 구단 · ${settings.rounds}라운드)`
+          text: `🎉 KOR 2026 IDOL DRAFT ARENA에 오신 것을 환영합니다! (${teams.length}개 구단 · ${settings.rounds}라운드${settings.missionsEnabled ? ' · 🎯 비밀 미션 ON' : ''})`
         }
       ],
       auction: initialAuction,
@@ -343,9 +350,12 @@ export default function App() {
           }
         : null;
 
+    const missions = settings.missionsEnabled ? assignSecretMissions(teams) : {};
+
     await updateOnlineRoom(onlineRoom.roomCode, {
       phase: 'arena',
       stage: initialStage,
+      missions,
       draftOrder: order,
       roundOrders,
       auction: initialAuction
@@ -458,9 +468,71 @@ export default function App() {
         gens: [2, 3, 4, 5],
         pickSeconds: 20,
         maxSameGroup: 2,
-        rouletteEnabled: false
+        rouletteEnabled: false,
+        missionsEnabled: true
       },
       teams,
+      missions: assignSecretMissions(teams),
+      draftOrder: teams.map((t) => t.id),
+      roundOrders: [],
+      picks,
+      chat: [],
+      auction: null,
+      votes: {},
+      tradeHistory: [],
+      pendingTrades: []
+    });
+  };
+
+  // 2-3: Launch Hall of Fame All-Star Championship ("역대 걸그룹 왕중왕전!")
+  const handleLaunchAllStar = (selectedEntries = []) => {
+    if (selectedEntries.length < 2) return;
+    const teams = selectedEntries.map((entry, idx) => ({
+      id: `hof_${idx}_${entry.id}`,
+      name: entry.clubName || entry.groupName,
+      agency: entry.agency || 'SM',
+      isAi: idx > 0,
+      ownerUid: idx === 0 ? uid || 'local_user' : `hof_ai_${idx}`,
+      groupBrandName: entry.groupName,
+      groupConceptId: entry.conceptId || 'highteen',
+      presetSongId: entry.songId || null,
+      presetParts: entry.parts || null,
+      presetEncore: entry.encorePledge || null,
+      roster: entry.roster || [],
+      budget: 1000
+    }));
+
+    const picks = [];
+    teams.forEach((t) => {
+      (t.roster || []).forEach((idolId, rIdx) => {
+        picks.push({
+          pickNumber: picks.length + 1,
+          round: rIdx + 1,
+          teamId: t.id,
+          idolId,
+          price: 150
+        });
+      });
+    });
+
+    setOnlineRoomCode(null);
+    setOnlineRoom(null);
+    setLocalGame({
+      phase: 'result',
+      stage: 'finished',
+      isAllStarChampionship: true,
+      debutConfirmed: true,
+      initialTab: 'battle',
+      jumpNonce: Date.now(),
+      settings: {
+        playType: 'local',
+        draftMode: 'snake',
+        rounds: Math.max(...teams.map((t) => t.roster.length), 5),
+        gens: [2, 3, 4, 5],
+        missionsEnabled: false
+      },
+      teams,
+      missions: {},
       draftOrder: teams.map((t) => t.id),
       roundOrders: [],
       picks,
@@ -517,6 +589,20 @@ export default function App() {
               />
               <span className="whitespace-nowrap">{authReady ? 'KOR LIVE' : '연결 중...'}</span>
             </div>
+
+            {/* 4-2: Dual Volume Mixer (Inst / SFX) */}
+            <VolumeMixerButton compact />
+
+            {/* 2-3: Hall of Fame & All-Star Championship */}
+            <button
+              type="button"
+              onClick={() => setShowHofModal(true)}
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-yellow-400/50 bg-yellow-500/15 px-2 py-1.5 text-[11px] font-black text-yellow-200 transition hover:border-yellow-300 hover:bg-yellow-500/25 hover:text-white sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              title="명예의 전당 & 역대 걸그룹 왕중왕전"
+            >
+              <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-300" />
+              <span className="hidden md:inline">명예의 전당</span>
+            </button>
 
             {/* Always-Accessible Tutorial & Guide Button */}
             <button
@@ -628,6 +714,7 @@ export default function App() {
               onInspect={setInspectedIdol}
               onOpenDex={() => setShowDexModal(true)}
               onOpenGuide={openGuide}
+              onOpenHallOfFame={() => setShowHofModal(true)}
               onStartLocalDraft={handleStartLocalDraft}
               onCreateOnlineRoom={handleCreateOnlineRoom}
               onJoinOnlineRoom={handleJoinOnlineRoom}
@@ -658,10 +745,23 @@ export default function App() {
               onSyncState={handleSyncGameState}
               onInspect={setInspectedIdol}
               onRestart={handleExitToLobby}
+              onOpenHallOfFame={() => setShowHofModal(true)}
             />
           )}
         </Suspense>
       </main>
+
+      {/* 2-3: Hall of Fame & All-Star Championship Modal */}
+      {showHofModal && (
+        <Suspense fallback={null}>
+          <HallOfFameModal
+            open={showHofModal}
+            onClose={() => setShowHofModal(false)}
+            liveMaster={liveMaster}
+            onLaunchAllStar={handleLaunchAllStar}
+          />
+        </Suspense>
+      )}
 
       {/* Always-Accessible Tutorial & Guide Modal — available in Admin & ?play=1 modes */}
       {showGuideModal && (

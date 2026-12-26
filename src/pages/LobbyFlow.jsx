@@ -17,7 +17,8 @@ import {
   RefreshCw,
   Dices,
   Plus,
-  Play
+  Play,
+  Crown
 } from 'lucide-react';
 import { IDOLS, IDOL_MAP, SHOWCASE_IDS } from '../data/idols';
 import { AGENCIES, AgencyLogo } from '../data/agencyLogos';
@@ -40,6 +41,7 @@ export default function LobbyFlow({
   onInspect,
   onOpenDex,
   onOpenGuide,
+  onOpenHallOfFame,
   onStartLocalDraft,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
@@ -67,6 +69,7 @@ export default function LobbyFlow({
   const [pickTimer, setPickTimer] = useState(30); // seconds, 0 = unlimited
   const [maxSameGroup, setMaxSameGroup] = useState(2); // 0 = unlimited
   const [rouletteEnabled, setRouletteEnabled] = useState(true);
+  const [missionsEnabled, setMissionsEnabled] = useState(true); // 2-2: Toggleable Secret Mission Cards!
   const [clubName, setClubName] = useState('KOR 올스타즈');
   const [clubAgency, setClubAgency] = useState('스타쉽');
 
@@ -110,6 +113,7 @@ export default function LobbyFlow({
       pickTimer,
       maxSameGroup,
       rouletteEnabled,
+      missionsEnabled,
       initialBudget: 1000
     };
 
@@ -419,6 +423,16 @@ export default function LobbyFlow({
               >
                 <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
                 <span>시너지·음방 공식</span>
+              </button>
+            )}
+            {onOpenHallOfFame && (
+              <button
+                type="button"
+                onClick={onOpenHallOfFame}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-yellow-400/45 bg-yellow-500/15 px-2.5 py-1 text-[11px] font-black text-yellow-200 transition hover:text-yellow-100 sm:border-0 sm:bg-transparent sm:p-0 sm:text-xs"
+              >
+                <Crown className="h-3.5 w-3.5 text-yellow-300" />
+                <span>명예의 전당 · 왕중왕전</span>
               </button>
             )}
           </div>
@@ -793,6 +807,29 @@ export default function LobbyFlow({
                   <span
                     className={`block h-5 w-5 rounded-full bg-slate-950 shadow transition-transform ${
                       rouletteEnabled ? 'translate-x-6' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* 2-2: Toggleable Secret Mission Cards ON/OFF */}
+              <div className="flex items-center justify-between rounded-2xl border border-amber-500/35 bg-[#181f33] px-4 py-3">
+                <div>
+                  <div className="text-sm font-black text-amber-200">🎯 구단별 비밀 미션 카드</div>
+                  <div className="text-xs font-medium text-slate-400">
+                    구단마다 히든 목표를 부여해 달성 시 음방 보너스(+300~380점)를 지급합니다.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMissionsEnabled((v) => !v)}
+                  className={`relative h-7 w-13 shrink-0 rounded-full px-1 transition ${
+                    missionsEnabled ? 'bg-amber-400' : 'bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`block h-5 w-5 rounded-full bg-slate-950 shadow transition-transform ${
+                      missionsEnabled ? 'translate-x-6' : 'translate-x-0'
                     }`}
                   />
                 </button>

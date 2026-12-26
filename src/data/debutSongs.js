@@ -549,15 +549,23 @@ export function rollStageBonusEvents({
   members = [],
   synergyBonus = 0,
   songConceptMatched = false,
+  partBonusBoost = 0,
   conceptId = 'highteen'
 }) {
   if (!members.length) return { events: [], totalBonus: 0 };
 
   const aceOvr = Math.max(...members.map((m) => m.ovr || 82), 80);
-  // Base 48% trigger chance per checkpoint + synergy/song-fit/ace boost (capped at 78% so luck always matters!)
+  // Base 46% trigger chance per checkpoint + synergy/song-fit/part-allocation/ace boost (capped at 84% so luck always matters!)
   const triggerChance = Math.min(
-    0.78,
-    Math.max(0.36, 0.46 + synergyBonus * 0.032 + (songConceptMatched ? 0.06 : 0) + (aceOvr - 85) * 0.008)
+    0.84,
+    Math.max(
+      0.36,
+      0.46 +
+        synergyBonus * 0.032 +
+        (songConceptMatched ? 0.06 : 0) +
+        (partBonusBoost || 0) +
+        (aceOvr - 85) * 0.008
+    )
   );
   // Tier upgrade luck factor
   const jackpotBias = Math.min(0.24, 0.08 + synergyBonus * 0.018 + (songConceptMatched ? 0.03 : 0));

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { sound } from '../utils/sound';
 
 // Singleton YouTube IFrame API loader
 let ytApiPromise = null;
@@ -48,8 +49,39 @@ export default function YoutubeInstPlayer({
   const readyRef = useRef(false);
   const lastVideoRef = useRef('');
   const fallbackCalledRef = useRef(false);
-  const propsRef = useRef({ youtubeId, startSec, playing, playbackRate, muted, onFallbackNeeded, onStatusChange });
-  propsRef.current = { youtubeId, startSec, playing, playbackRate, muted, onFallbackNeeded, onStatusChange };
+  const [instVol, setInstVol] = useState(() => sound.instVolume);
+  const [globalMuted, setGlobalMuted] = useState(() => sound.muted);
+
+  useEffect(() => {
+    return sound.subscribe((s) => {
+      setInstVol(s.instVolume);
+      setGlobalMuted(s.muted);
+    });
+  }, []);
+
+  const effectiveMuted = muted || globalMuted || instVol <= 0.005;
+  const effectiveVolPct = Math.round(instVol * 100);
+
+  const propsRef = useRef({
+    youtubeId,
+    startSec,
+    playing,
+    playbackRate,
+    effectiveMuted,
+    effectiveVolPct,
+    onFallbackNeeded,
+    onStatusChange
+  });
+  propsRef.current = {
+    youtubeId,
+    startSec,
+    playing,
+    playbackRate,
+    effectiveMuted,
+    effectiveVolPct,
+    onFallbackNeeded,
+    onStatusChange
+  };
 
   // Initialize player once when first needed
   useEffect(() => {
@@ -86,8 +118,8 @@ export default function YoutubeInstPlayer({
                 readyRef.current = true;
                 lastVideoRef.current = propsRef.current.youtubeId;
                 try {
-                  e.target.setVolume(propsRef.current.muted ? 0 : 78);
-                  if (propsRef.current.muted) e.target.mute();
+                  e.target.setVolume(propsRef.current.effectiveMuted ? 0 : propsRef.current.effectiveVolPct);
+                  if (propsRef.current.effectiveMuted) e.target.mute();
                   else e.target.unMute();
                   e.target.setPlaybackRate(propsRef.current.playbackRate || 1);
                   if (propsRef.current.playing) {
@@ -140,12 +172,12 @@ export default function YoutubeInstPlayer({
         return;
       }
 
-      if (muted) {
+      if (effectiveMuted) {
         p.mute();
         p.setVolume(0);
       } else {
         p.unMute();
-        p.setVolume(78);
+        p.setVolume(effectiveVolPct);
       }
 
       if (lastVideoRef.current !== youtubeId) {
@@ -162,7 +194,7 @@ export default function YoutubeInstPlayer({
     } catch {
       // ignore
     }
-  }, [youtubeId, startSec, playing, playbackRate, muted, onStatusChange]);
+  }, [youtubeId, startSec, playing, playbackRate, effectiveMuted, effectiveVolPct, onStatusChange]);
 
   // Cleanup on unmount
   useEffect(() => {

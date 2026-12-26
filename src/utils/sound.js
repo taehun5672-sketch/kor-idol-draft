@@ -453,12 +453,58 @@ class SoundEngine {
     this.muted = false;
     this.bgmTimer = null;
     this.bgmStep = 0;
+    this.instVolume = this._readSavedFloat('kor_vol_inst', 0.78);
+    this.sfxVolume = this._readSavedFloat('kor_vol_sfx', 0.85);
+    this.listeners = new Set();
     try {
       const saved = localStorage.getItem('kor_draft_muted');
       if (saved === 'true') this.muted = true;
     } catch {
       // ignore storage errors
     }
+  }
+
+  _readSavedFloat(key, fallback) {
+    try {
+      const v = parseFloat(localStorage.getItem(key));
+      return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  subscribe(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  _emit() {
+    const snap = {
+      muted: this.muted,
+      instVolume: this.instVolume,
+      sfxVolume: this.sfxVolume
+    };
+    this.listeners.forEach((fn) => fn(snap));
+  }
+
+  setInstVolume(val) {
+    this.instVolume = Math.max(0, Math.min(1, Number(val) || 0));
+    try {
+      localStorage.setItem('kor_vol_inst', String(this.instVolume));
+    } catch {
+      // ignore
+    }
+    this._emit();
+  }
+
+  setSfxVolume(val) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(val) || 0));
+    try {
+      localStorage.setItem('kor_vol_sfx', String(this.sfxVolume));
+    } catch {
+      // ignore
+    }
+    this._emit();
   }
 
   _ensureContext() {
@@ -483,6 +529,12 @@ class SoundEngine {
     } catch {
       // ignore
     }
+    this._emit();
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
   }
 
   isMuted() {
@@ -492,10 +544,13 @@ class SoundEngine {
   _tone(
     freq,
     duration,
-    { type = 'sine', volume = 0.14, delay = 0, endFreq = null, detune = 0, attack = 0.012 } = {}
+    { type = 'sine', volume = 0.14, delay = 0, endFreq = null, detune = 0, attack = 0.012, channel = 'sfx' } = {}
   ) {
     const ctx = this._ensureContext();
     if (!ctx || !freq) return;
+    const chScale = channel === 'inst' ? this.instVolume : this.sfxVolume;
+    const finalVol = volume * chScale;
+    if (finalVol <= 0.0005) return;
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -506,7 +561,7 @@ class SoundEngine {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + attack);
+    gain.gain.linearRampToValueAtTime(finalVol, now + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -514,9 +569,12 @@ class SoundEngine {
     osc.stop(now + duration + 0.03);
   }
 
-  _filteredNoise(duration = 0.08, volume = 0.06, delay = 0, filterType = 'highpass', freq = 1400) {
+  _filteredNoise(duration = 0.08, volume = 0.06, delay = 0, filterType = 'highpass', freq = 1400, channel = 'sfx') {
     const ctx = this._ensureContext();
     if (!ctx) return;
+    const chScale = channel === 'inst' ? this.instVolume : this.sfxVolume;
+    const finalVol = volume * chScale;
+    if (finalVol <= 0.0005) return;
     const now = ctx.currentTime + delay;
     const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
@@ -536,7 +594,7 @@ class SoundEngine {
     }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.04, duration * 0.2));
+    gain.gain.linearRampToValueAtTime(finalVol, now + Math.min(0.04, duration * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     src.connect(filter);
     filter.connect(gain);
@@ -544,14 +602,14 @@ class SoundEngine {
     src.start(now);
   }
 
-  _kick(delay = 0, volume = 0.19) {
-    this._tone(145, 0.12, { type: 'sine', volume, delay, endFreq: 38, attack: 0.004 });
-    this._tone(68, 0.06, { type: 'triangle', volume: volume * 0.5, delay, endFreq: 32, attack: 0.003 });
+  _kick(delay = 0, volume = 0.19, channel = 'sfx') {
+    this._tone(145, 0.12, { type: 'sine', volume, delay, endFreq: 38, attack: 0.004, channel });
+    this._tone(68, 0.06, { type: 'triangle', volume: volume * 0.5, delay, endFreq: 32, attack: 0.003, channel });
   }
 
-  _snare(delay = 0, volume = 0.08) {
-    this._filteredNoise(0.09, volume, delay, 'highpass', 1700);
-    this._tone(210, 0.06, { type: 'triangle', volume: volume * 0.7, delay, endFreq: 115, attack: 0.004 });
+  _snare(delay = 0, volume = 0.08, channel = 'sfx') {
+    this._filteredNoise(0.09, volume, delay, 'highpass', 1700, channel);
+    this._tone(210, 0.06, { type: 'triangle', volume: volume * 0.7, delay, endFreq: 115, attack: 0.004, channel });
   }
 
   // 지명 완료 (Pick)
@@ -767,12 +825,14 @@ class SoundEngine {
         this._tone(freq, track.tempoMs / 920, {
           type: track.leadType,
           volume: isClimax ? 0.068 : 0.056,
-          detune: track.leadType === 'sawtooth' ? -4 : 0
+          detune: track.leadType === 'sawtooth' ? -4 : 0,
+          channel: 'inst'
         });
         if (isClimax && step % 2 === 0) {
           this._tone(freq * 2, track.tempoMs / 1350, {
             type: 'triangle',
-            volume: 0.03
+            volume: 0.03,
+            channel: 'inst'
           });
         }
       }
@@ -782,7 +842,8 @@ class SoundEngine {
         const bassFreq = track.bass[(step / 2) % track.bass.length] * ratio;
         this._tone(bassFreq, track.tempoMs / 560, {
           type: track.bassType,
-          volume: 0.095
+          volume: 0.095,
+          channel: 'inst'
         });
       }
 
@@ -792,7 +853,8 @@ class SoundEngine {
         chord.forEach((f) => {
           this._tone(f * ratio, track.tempoMs / 390, {
             type: 'triangle',
-            volume: isClimax ? 0.036 : 0.026
+            volume: isClimax ? 0.036 : 0.026,
+            channel: 'inst'
           });
         });
       }
@@ -800,61 +862,54 @@ class SoundEngine {
       // 4) Distinct Drum Groove per Song!
       const g = track.groove || 'fourOnFloor';
       if (g === 'jerseyBounce') {
-        // Iconic K-POP Jersey Club 5-beat bounce: 0, 4, 8, 11, 14!
         if (stepInBar === 0 || stepInBar === 4 || stepInBar === 8 || stepInBar === 11 || stepInBar === 14) {
-          this._kick(0, isClimax ? 0.2 : 0.16);
+          this._kick(0, isClimax ? 0.2 : 0.16, 'inst');
         }
         if (stepInBar === 4 || stepInBar === 12) {
-          this._snare(0, 0.075);
+          this._snare(0, 0.075, 'inst');
         } else if (step % 2 === 1) {
-          this._filteredNoise(0.03, 0.028, 0, 'highpass', 5800);
+          this._filteredNoise(0.03, 0.028, 0, 'highpass', 5800, 'inst');
         }
       } else if (g === 'trapDrop') {
-        // Heavy electro-trap half-time snare + rolling hi-hats
         if (stepInBar === 0 || stepInBar === 6 || stepInBar === 10) {
-          this._kick(0, 0.22);
+          this._kick(0, 0.22, 'inst');
         }
         if (stepInBar === 4 || stepInBar === 12) {
-          this._snare(0, 0.11);
+          this._snare(0, 0.11, 'inst');
         }
         if (isClimax || step % 2 === 0) {
-          this._filteredNoise(0.025, 0.03, 0, 'highpass', 6400);
+          this._filteredNoise(0.025, 0.03, 0, 'highpass', 6400, 'inst');
         }
       } else if (g === 'drivingRock') {
-        // Energetic fast pop-rock beat
         if (stepInBar === 0 || stepInBar === 2 || stepInBar === 8 || stepInBar === 10) {
-          this._kick(0, 0.18);
+          this._kick(0, 0.18, 'inst');
         }
         if (stepInBar === 4 || stepInBar === 12 || (isClimax && stepInBar === 15)) {
-          this._snare(0, 0.095);
+          this._snare(0, 0.095, 'inst');
         }
-        this._filteredNoise(0.03, 0.028, 0, 'highpass', 5000);
+        this._filteredNoise(0.03, 0.028, 0, 'highpass', 5000, 'inst');
       } else if (g === 'funkyDisco') {
-        // Bouncy disco-funk groove with crisp off-beat hats
-        if (step % 4 === 0) this._kick(0, 0.17);
-        if (step % 4 === 2) this._snare(0, 0.085);
-        if (step % 2 === 1) this._filteredNoise(0.045, 0.04, 0, 'highpass', 4800);
+        if (step % 4 === 0) this._kick(0, 0.17, 'inst');
+        if (step % 4 === 2) this._snare(0, 0.085, 'inst');
+        if (step % 2 === 1) this._filteredNoise(0.045, 0.04, 0, 'highpass', 4800, 'inst');
       } else if (g === 'balladPulse') {
-        // Warm dramatic orchestral ballad beat
-        if (stepInBar === 0 || stepInBar === 10) this._kick(0, 0.15);
-        if (stepInBar === 4 || stepInBar === 12) this._snare(0, 0.06);
+        if (stepInBar === 0 || stepInBar === 10) this._kick(0, 0.15, 'inst');
+        if (stepInBar === 4 || stepInBar === 12) this._snare(0, 0.06, 'inst');
         if (isClimax && step % 4 === 2) {
-          this._filteredNoise(0.04, 0.025, 0, 'highpass', 4200);
+          this._filteredNoise(0.04, 0.025, 0, 'highpass', 4200, 'inst');
         }
       } else if (g === 'syncoBeat') {
-        // Syncopated dark-pop / R&B groove
-        if (stepInBar === 0 || stepInBar === 7 || stepInBar === 10) this._kick(0, 0.19);
-        if (stepInBar === 4 || stepInBar === 12) this._snare(0, 0.09);
-        if (step % 2 === 1) this._filteredNoise(0.03, 0.032, 0, 'highpass', 5500);
+        if (stepInBar === 0 || stepInBar === 7 || stepInBar === 10) this._kick(0, 0.19, 'inst');
+        if (stepInBar === 4 || stepInBar === 12) this._snare(0, 0.09, 'inst');
+        if (step % 2 === 1) this._filteredNoise(0.03, 0.032, 0, 'highpass', 5500, 'inst');
       } else {
-        // Classic 4-on-the-floor K-POP dance beat
         const beatInBar = step % 4;
         if (beatInBar === 0) {
-          this._kick(0, isClimax ? 0.2 : 0.16);
+          this._kick(0, isClimax ? 0.2 : 0.16, 'inst');
         } else if (beatInBar === 2) {
-          this._snare(0, isClimax ? 0.095 : 0.075);
+          this._snare(0, isClimax ? 0.095 : 0.075, 'inst');
         } else {
-          this._filteredNoise(0.035, isClimax ? 0.036 : 0.024, 0, 'highpass', 5400);
+          this._filteredNoise(0.035, isClimax ? 0.036 : 0.024, 0, 'highpass', 5400, 'inst');
         }
       }
 

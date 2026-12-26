@@ -1,4 +1,5 @@
 import { IDOL_MAP, STAT_META } from '../data/idols';
+import { detectHiddenChemistries } from '../data/seasonContent';
 
 export const DRAFT_MODES = {
   snake: {
@@ -617,8 +618,21 @@ export function computeTeamSynergies(rosterIds = []) {
     });
   }
 
+  // 8) 3-3 Iconic Real K-POP Duo/Trio Hidden Chemistries!
+  const hiddenChems = detectHiddenChemistries(rosterIds);
+  hiddenChems.forEach((chem) => {
+    active.push({
+      id: chem.id,
+      icon: '🌟',
+      title: chem.title,
+      desc: '히든 레전드 케미 발동!',
+      bonus: chem.bonus,
+      isHiddenChem: true
+    });
+  });
+
   const totalBonus = +active.reduce((s, x) => s + x.bonus, 0).toFixed(1);
-  return { active, near: near.slice(0, 3), totalBonus };
+  return { active, near: near.slice(0, 3), hiddenChems, totalBonus };
 }
 
 /**
@@ -881,8 +895,10 @@ export function simulateSingleMusicShow(
   brandingMap = {},
   votes = {},
   teamSongsMap = {},
-  stageBonusMap = {}
+  stageBonusMap = {},
+  extraContext = {}
 ) {
+  const { promoBuffsMap = {}, partFitMap = {}, missionBonusMap = {} } = extraContext || {};
   const show = MUSIC_SHOWS.find((s) => s.id === showId) || MUSIC_SHOWS[2];
   const voteTallies = {};
   Object.values(votes || {}).forEach((tid) => {
@@ -943,10 +959,12 @@ export function simulateSingleMusicShow(
     const showSnsBoost = show.id === 'inkigayo' ? 1.7 : show.id === 'mcountdown' ? 1.1 : 0;
     const showBroadcastBoost = show.id === 'musicbank' ? 1.9 : 0;
 
-    // Song-to-Concept match bonus (+0.9 raw power when debut song concept matches team concept!)
+    // Song-to-Concept match + 1-1 Part Fit + 1-2 Promo Schedule Buffs!
     const chosenSong = teamSongsMap?.[team.id] || null;
     const songConceptMatched = Boolean(chosenSong && chosenSong.conceptId === conceptId);
     const songFitBoost = songConceptMatched ? 0.95 : 0.25;
+    const partFit = partFitMap?.[team.id]?.fitBonus || 0;
+    const promoBuff = promoBuffsMap?.[team.id] || {};
 
     // 1) 음원 (Digital)
     const digitalRaw =
@@ -960,6 +978,8 @@ export function simulateSingleMusicShow(
       balanceScore * 0.7 +
       showDigitalBoost +
       songFitBoost +
+      partFit * 0.75 +
+      (promoBuff.digital || 0) +
       affinityBonus;
 
     // 2) 음반 (Physical Album / 초동 화력)
@@ -973,6 +993,7 @@ export function simulateSingleMusicShow(
       conceptAlbum +
       brandEval.bonus * 1.1 +
       showAlbumBoost +
+      (promoBuff.album || 0) +
       affinityBonus * 0.8;
 
     // 3) 동영상/SNS (YouTube MV · Fancam · TikTok/Shorts)
@@ -985,6 +1006,8 @@ export function simulateSingleMusicShow(
       conceptSns +
       nameImpact * 1.45 +
       showSnsBoost +
+      partFit * 0.9 +
+      (promoBuff.sns || 0) +
       affinityBonus;
 
     // 4) 방송 (Broadcast: Variety + Live Vocal + Team Chemistry + Balance)
@@ -996,6 +1019,7 @@ export function simulateSingleMusicShow(
       balanceScore * 1.35 +
       conceptBroadcast +
       showBroadcastBoost +
+      (promoBuff.broadcast || 0) +
       affinityBonus;
 
     // 5) 투표 (사전/실시간: User Championship Votes + Visual/Variety Fandom + Branding)
@@ -1012,6 +1036,7 @@ export function simulateSingleMusicShow(
       brandEval.bonus * 1.6 +
       syn.totalBonus * 1.1 +
       voteShareBoost +
+      (promoBuff.vote || 0) +
       affinityBonus * 0.75;
 
     // Stage Center / MVP idol
@@ -1075,7 +1100,8 @@ export function simulateSingleMusicShow(
     const baseTotal = scores.digital + scores.album + scores.sns + scores.broadcast + scores.vote;
     const bonusPayload = stageBonusMap?.[item.team.id] || { events: [], totalBonus: 0 };
     const stageBonus = bonusPayload.totalBonus || 0;
-    const total = baseTotal + stageBonus;
+    const missionBonus = missionBonusMap?.[item.team.id] || 0;
+    const total = baseTotal + stageBonus + missionBonus;
 
     return {
       team: item.team,
@@ -1090,6 +1116,7 @@ export function simulateSingleMusicShow(
       scores,
       baseTotal,
       stageBonus,
+      missionBonus,
       bonusEvents: bonusPayload.events || [],
       total,
       mvp: item.mvp
