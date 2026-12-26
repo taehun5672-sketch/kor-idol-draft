@@ -1087,7 +1087,7 @@ export default function MusicShowStage({
                 <span>{performingEntry.conceptLabel}</span>
                 {performingSong ? (
                   <span className="rounded-full bg-pink-500/35 px-2 py-0.5 text-[9.5px] text-pink-100 sm:text-[10px]">
-                    ♪ {performingSong.title} · {performingSong.instSource}
+                    ♪ {performingSong.title} ({performingSong.bpm} BPM)
                   </span>
                 ) : performingEntry.track ? (
                   <span className="rounded-full bg-pink-500/30 px-2 py-0.5 text-[10px] text-pink-100">

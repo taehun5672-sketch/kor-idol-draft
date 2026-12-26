@@ -193,17 +193,17 @@ export default function ResultBoard({
     return map;
   });
 
-  // Curated fresh non-repeating 6-song shelf for the user to pick their debut song!
+  // Curated fresh non-repeating 3-song shelf for the user to pick their debut song (+ Reroll!)
   const [recommendedSongs, setRecommendedSongs] = useState(() => {
     const myConcept = brandingMap[myOwnedTeam?.id]?.conceptId || 'highteen';
-    return getFreshDebutSongOptions(myConcept, 6);
+    return getFreshDebutSongOptions(myConcept, 3);
   });
 
   const handleShuffleRecommendedSongs = (conceptOverride = null) => {
     const cId = conceptOverride || brandingMap[selectedTeamId]?.conceptId || 'highteen';
     const currentShown = new Set(recommendedSongs.map((s) => s.id));
-    const fresh = getFreshDebutSongOptions(cId, 6, currentShown);
-    setRecommendedSongs(fresh.length >= 4 ? fresh : getFreshDebutSongOptions(cId, 6));
+    const fresh = getFreshDebutSongOptions(cId, 3, currentShown);
+    setRecommendedSongs(fresh.length >= 3 ? fresh : getFreshDebutSongOptions(cId, 3));
   };
 
   // Assign every team its own distinct fallback synth track too
@@ -333,8 +333,8 @@ export default function ResultBoard({
       }
     }));
     if (patch.conceptId) {
-      // Refresh recommended song shelf to highlight the newly chosen concept!
-      setRecommendedSongs(getFreshDebutSongOptions(patch.conceptId, 6));
+      // Refresh recommended 3-song shelf to highlight the newly chosen concept!
+      setRecommendedSongs(getFreshDebutSongOptions(patch.conceptId, 3));
     }
   };
 
@@ -835,7 +835,7 @@ export default function ResultBoard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-pink-300">
                     <Music2 className="h-3.5 w-3.5" />
-                    <span>데뷔 타이틀곡 선택 (여돌 · 남돌 실제 Inst)</span>
+                    <span>데뷔 타이틀곡 선택</span>
                     {teamSongsMap[selectedTeam.id] && (
                       <span className="whitespace-nowrap rounded-full border border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-200">
                         선택됨: ♪ {teamSongsMap[selectedTeam.id].title}
@@ -844,44 +844,22 @@ export default function ResultBoard({
                   </div>
 
                   {canEditSelectedTeam && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleShuffleRecommendedSongs(selectedBranding.conceptId)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1 text-[10px] font-black text-slate-200 hover:border-pink-400 hover:text-pink-200 sm:text-[11px]"
-                      >
-                        <Shuffle className="h-3 w-3" />
-                        <span>새 곡 추천</span>
-                      </button>
-                      <select
-                        value={teamSongsMap[selectedTeam.id]?.id || ''}
-                        onChange={(e) => {
-                          const found = DEBUT_SONG_MAP[e.target.value];
-                          if (found) selectTeamDebutSong(selectedTeam.id, found);
-                        }}
-                        className="max-w-[140px] rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-bold text-cyan-200 outline-none sm:max-w-[200px] sm:text-[11px]"
-                      >
-                        <option value="" disabled>
-                          전체 {DEBUT_SONGS.length}곡 중 선택
-                        </option>
-                        {DEBUT_SONGS.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            [{s.sourceType}] {s.title} ({s.instSource})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleShuffleRecommendedSongs(selectedBranding.conceptId)}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-pink-400/60 bg-pink-500/15 px-3 py-1 text-[11px] font-black text-pink-100 transition hover:bg-pink-500/30"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>🎲 리롤</span>
+                    </button>
                   )}
                 </div>
 
-                {/* Curated 6-Song Interactive Grid (Fresh every game!) */}
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {/* Curated 3-Song Interactive Grid (+ Reroll!) */}
+                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(() => {
                     const currentSong = teamSongsMap[selectedTeam.id];
-                    const list =
-                      currentSong && !recommendedSongs.some((s) => s.id === currentSong.id)
-                        ? [currentSong, ...recommendedSongs.slice(0, 5)]
-                        : recommendedSongs;
+                    const list = recommendedSongs.slice(0, 3);
                     return list.map((song) => {
                       const isChosen = currentSong?.id === song.id;
                       const isPlayingThis = previewSongId === song.id;
@@ -890,7 +868,7 @@ export default function ResultBoard({
                         <div
                           key={song.id}
                           onClick={() => canEditSelectedTeam && selectTeamDebutSong(selectedTeam.id, song)}
-                          className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 transition ${
+                          className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 transition ${
                             canEditSelectedTeam ? 'cursor-pointer' : 'cursor-default'
                           } ${
                             isChosen
@@ -909,17 +887,8 @@ export default function ResultBoard({
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] font-semibold text-slate-400">
-                              <span
-                                className={`shrink-0 rounded px-1 py-0.5 text-[8.5px] font-black ${
-                                  song.sourceType === '남돌 Inst'
-                                    ? 'bg-sky-500/20 text-sky-300'
-                                    : 'bg-fuchsia-500/20 text-fuchsia-300'
-                                }`}
-                              >
-                                {song.sourceType}
-                              </span>
-                              <span className="truncate">{song.instSource}</span>
+                            <div className="mt-0.5 truncate text-[10px] font-semibold text-slate-400">
+                              {song.mood} · {song.bpm} BPM
                             </div>
                           </div>
 
@@ -934,7 +903,7 @@ export default function ResultBoard({
                                 ? 'border-pink-300 bg-pink-500 text-white shadow'
                                 : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/30'
                             }`}
-                            title={isPlayingThis ? '미리듣기 정지' : '실제 Inst 미리듣기'}
+                            title={isPlayingThis ? '미리듣기 정지' : '타이틀곡 미리듣기'}
                           >
                             {isPlayingThis ? (
                               <Square className="h-3 w-3 fill-current" />
@@ -977,12 +946,12 @@ export default function ResultBoard({
                     {previewSongId === teamSongsMap[selectedTeam.id]?.id ? (
                       <>
                         <Square className="h-3 w-3 fill-current" />
-                        <span>Inst 정지</span>
+                        <span>미리듣기 정지</span>
                       </>
                     ) : (
                       <>
                         <Volume2 className="h-3.5 w-3.5" />
-                        <span>선택곡 Inst 듣기</span>
+                        <span>데뷔곡 미리듣기</span>
                       </>
                     )}
                   </button>

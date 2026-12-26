@@ -398,8 +398,9 @@ export function getFreshDebutSongOptions(conceptId = 'highteen', count = 6, excl
   const crossFresh = shuffled(available.filter((s) => s.conceptId !== conceptId && !recent.has(s.id)));
   const crossRecent = shuffled(available.filter((s) => s.conceptId !== conceptId && recent.has(s.id)));
 
-  // Pick up to 4 concept-matched songs + 2 cross-genre wildcards (including boy-group inst!)
-  const samePicks = [...sameFresh, ...sameRecent].slice(0, Math.min(4, count));
+  // Pick up to 2 concept-matched songs + 1 cross-genre wildcard when showing 3 options!
+  const sameLimit = count <= 3 ? Math.max(1, count - 1) : Math.min(4, count);
+  const samePicks = [...sameFresh, ...sameRecent].slice(0, sameLimit);
   const pickedIds = new Set(samePicks.map((s) => s.id));
   const crossPicks = [...crossFresh, ...crossRecent]
     .filter((s) => !pickedIds.has(s.id))
