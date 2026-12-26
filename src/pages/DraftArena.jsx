@@ -36,6 +36,8 @@ import {
   computeAiBidTarget,
   computeTeamStats,
   computeTeamSynergies,
+  getAgencyTierConfig,
+  getAiDifficultyConfig,
   getMaxAllowedBid,
   shuffleArray
 } from '../utils/draftLogic';
@@ -394,13 +396,22 @@ export default function DraftArena({
     }
   };
 
+  const aiDiffCfg = getAiDifficultyConfig(settings.aiDifficulty);
+  const aiDifficulty = aiDiffCfg.id;
+
   // Manual "Proceed AI Pick Now" action (user finished browsing during AI turn!)
   const handleProceedAiTurnNow = () => {
     if (isAiStandardTurn && activeTeam) {
-      const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+      const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup, {
+        difficulty: aiDifficulty,
+        allTeams: teams
+      });
       if (picked) commitStandardPick(picked, activeTeam);
     } else if (isAiNominationTurn && activeTeam) {
-      const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup);
+      const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup, {
+        difficulty: aiDifficulty,
+        allTeams: teams
+      });
       if (nom) startAuctionLot(nom, activeTeam);
     }
   };
@@ -432,9 +443,22 @@ export default function DraftArena({
         if (!canTeamDraftIdol(t, idol, settings.maxSameGroup)) return;
         const maxA = getMaxAllowedBid(t, settings.rounds);
         if (maxA < 10) return;
-        const target = computeAiBidTarget(idol, t, settings.rounds);
-        // AI either submits a realistic sealed bid or passes (0)
-        const bidAmt = Math.random() < 0.85 ? Math.max(10, Math.min(maxA, target)) : 0;
+        const target = computeAiBidTarget(idol, t, settings.rounds, {
+          difficulty: aiDifficulty,
+          allTeams: teams,
+          availableIdols,
+          isBlind: true
+        });
+        const participateRate =
+          aiDifficulty === 'hard'
+            ? idol.ovr >= 87
+              ? 0.96
+              : 0.78
+            : aiDifficulty === 'easy'
+              ? 0.72
+              : 0.86;
+        // AI either submits a difficulty-scaled sealed bid or passes (0)
+        const bidAmt = Math.random() < participateRate ? Math.max(10, Math.min(maxA, target)) : 0;
         initialSealedBids[t.id] = bidAmt;
       });
     }
@@ -703,7 +727,10 @@ export default function DraftArena({
         setTimeLeft(0);
         if (activeTeam.isAi) {
           if (!isOnline || isHost) {
-            const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+            const picked = chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup, {
+              difficulty: aiDifficulty,
+              allTeams: teams
+            });
             if (picked) commitStandardPick(picked, activeTeam);
           }
         } else if (!isOnline || isHost || activeTeam.ownerUid === currentUid) {
@@ -715,7 +742,11 @@ export default function DraftArena({
                 )
               : null;
           const autoPick =
-            wishAuto || chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup);
+            wishAuto ||
+            chooseAiPick(availableIdols, activeTeam, settings.maxSameGroup, {
+              difficulty: 'normal',
+              allTeams: teams
+            });
           if (autoPick) commitStandardPick(autoPick, activeTeam);
         }
         return;
@@ -754,7 +785,10 @@ export default function DraftArena({
           if (remaining <= 0) {
             clearInterval(interval);
             setTimeLeft(0);
-            const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup);
+            const nom = chooseAiNomination(availableIdols, activeTeam, settings.maxSameGroup, {
+              difficulty: aiDifficulty,
+              allTeams: teams
+            });
             if (nom) startAuctionLot(nom, activeTeam);
             return;
           }
@@ -812,13 +846,50 @@ export default function DraftArena({
 
     const tick = setTimeout(() => {
       const aiContenders = activeContenders.filter((t) => t.isAi);
-      if (aiContenders.length > 0 && auction.countdown >= 2) {
-        const shuffledAi = shuffleArray(aiContenders);
-        for (const aiTeam of shuffledAi) {
-          const nextReq = auction.highestBidderId ? auction.currentBid + 10 : 10;
-          const target = computeAiBidTarget(lotIdol, aiTeam, settings.rounds);
-          if (nextReq <= target && Math.random() < 0.58) {
-            const jump = nextReq + 20 <= target && Math.random() < 0.3 ? 30 : 10;
+      const minBidCountdown = aiDifficulty === 'hard' ? 1 : 2;
+      if (aiContenders.length > 0 && auction.countdown >= minBidCountdown) {
+        const nextReq = auction.highestBidderId ? auction.currentBid + 10 : 10;
+        // Evaluate every AI contender's difficulty-scaled valuation
+        const evaluated = aiContenders.map((aiTeam) => ({
+          aiTeam,
+          target: computeAiBidTarget(lotIdol, aiTeam, settings.rounds, {
+            difficulty: aiDifficulty,
+            allTeams: teams,
+            availableIdols,
+            currentBid: auction.currentBid || 10,
+            highestBidderId: auction.highestBidderId,
+            isBlind: false
+          })
+        }));
+
+        // Hard AI lets the most aggressive interested club act first; others shuffle
+        const ordered =
+          aiDifficulty === 'hard'
+            ? evaluated.sort((a, b) => b.target - a.target)
+            : shuffleArray(evaluated);
+
+        const bidChance =
+          aiDifficulty === 'hard'
+            ? auction.countdown <= 3
+              ? 0.98
+              : 0.84
+            : aiDifficulty === 'easy'
+              ? 0.42
+              : 0.6;
+
+        for (const { aiTeam, target } of ordered) {
+          if (nextReq <= target && Math.random() < bidChance) {
+            const headroom = target - nextReq;
+            let jump = 10;
+            if (aiDifficulty === 'hard') {
+              if (headroom >= 70 && Math.random() < 0.42) jump = 50;
+              else if (headroom >= 30 && Math.random() < 0.5) jump = 30;
+            } else if (aiDifficulty === 'normal') {
+              if (headroom >= 20 && Math.random() < 0.3) jump = 30;
+            }
+            const maxA = getMaxAllowedBid(aiTeam, settings.rounds);
+            const currentBase = auction.highestBidderId ? auction.currentBid : 0;
+            if (currentBase + jump > maxA) jump = 10;
             placeAuctionBid(aiTeam, jump);
             return;
           }
@@ -1069,6 +1140,13 @@ export default function DraftArena({
                     isBlindAuction ? '·비밀' : ''
                   }`
                 : ''}
+            </span>
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-1.5 py-0.5 text-[10px] font-black sm:px-2 sm:py-1 sm:text-xs ${aiDiffCfg.badgeClass}`}
+              title={aiDiffCfg.desc}
+            >
+              <span className="sm:hidden">{aiDiffCfg.shortBadge}</span>
+              <span className="hidden sm:inline">{aiDiffCfg.badge}</span>
             </span>
 
             {stage === 'scouting' ? (
@@ -1560,11 +1638,11 @@ export default function DraftArena({
                                       type="button"
                                       disabled={disabled}
                                       onClick={() => placeAuctionBid(myTeam, inc)}
-                                      className="whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-1.5 py-2.5 text-[11px] font-black text-slate-950 shadow hover:brightness-110 disabled:opacity-35 sm:px-2 sm:py-3 sm:text-xs"
+                                      className="flex flex-col items-center justify-center rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-1.5 py-2 leading-tight font-black text-slate-950 shadow hover:brightness-110 disabled:opacity-35 sm:py-2.5"
                                     >
-                                      <span className="sm:hidden">+{inc}P</span>
-                                      <span className="hidden sm:inline">
-                                        {auction.highestBidderId ? `+${inc}P (${req}P)` : `${req}P 시작`}
+                                      <span className="text-xs sm:text-sm">+{inc}P</span>
+                                      <span className="mt-0.5 hidden text-[10px] font-extrabold text-slate-900/80 sm:inline">
+                                        {auction.highestBidderId ? `${req}P` : `${req}P 시작`}
                                       </span>
                                     </button>
                                   );
@@ -2129,9 +2207,20 @@ export default function DraftArena({
                         </div>
                       </div>
                       {isAuction && (
-                        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-black text-amber-300">
-                          {team.budget}P
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {team.agencyTier && (
+                            <span
+                              className={`rounded border px-1 py-0.5 text-[9px] font-black ${
+                                getAgencyTierConfig(team.agencyTier).pillClass
+                              }`}
+                            >
+                              {getAgencyTierConfig(team.agencyTier).shortBadge}
+                            </span>
+                          )}
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-black text-amber-300">
+                            {team.budget}P
+                          </span>
+                        </div>
                       )}
                     </div>
                   </div>

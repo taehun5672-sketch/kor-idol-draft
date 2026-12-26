@@ -61,7 +61,8 @@ import {
   evaluateGroupBranding,
   evaluateTradeOffer,
   formatRosterText,
-  generateAiGroupName
+  generateAiGroupName,
+  getAiDifficultyConfig
 } from '../utils/draftLogic';
 import { sound, selectGroupTrack } from '../utils/sound';
 
@@ -753,7 +754,13 @@ export default function ResultBoard({
 
     // 1) Target is an AI Club -> AI evaluates fairness, synergies, weakest need & ace value!
     if (tB.isAi) {
-      const evalRes = evaluateTradeOffer(tA, tradeMemberA, tB, tradeMemberB);
+      const evalRes = evaluateTradeOffer(
+        tA,
+        tradeMemberA,
+        tB,
+        tradeMemberB,
+        settings.aiDifficulty || 'normal'
+      );
       if (!evalRes.accepted) {
         sound.playUndo();
         setTradeFeedback({
@@ -822,8 +829,14 @@ export default function ResultBoard({
   const liveTradeEval = useMemo(() => {
     if (!tradeTeamAObj || !tradeTeamBObj || !tradeMemberA || !tradeMemberB) return null;
     if (tradeTeamAObj.id === tradeTeamBObj.id) return null;
-    return evaluateTradeOffer(tradeTeamAObj, tradeMemberA, tradeTeamBObj, tradeMemberB);
-  }, [tradeTeamAObj, tradeTeamBObj, tradeMemberA, tradeMemberB]);
+    return evaluateTradeOffer(
+      tradeTeamAObj,
+      tradeMemberA,
+      tradeTeamBObj,
+      tradeMemberB,
+      settings.aiDifficulty || 'normal'
+    );
+  }, [tradeTeamAObj, tradeTeamBObj, tradeMemberA, tradeMemberB, settings.aiDifficulty]);
 
   const incomingProposals = useMemo(
     () => (pendingTrades || []).filter((p) => p.toTeamId === myOwnedTeam?.id),
@@ -839,9 +852,20 @@ export default function ResultBoard({
       {/* Header Banner — Ultra-compact single-row feel on mobile! */}
       <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-cyan-500/40 bg-[#121727]/95 px-3 py-2.5 shadow-xl sm:mb-5 sm:gap-4 sm:rounded-3xl sm:px-6 sm:py-4">
         <div className="min-w-0">
-          <div className="hidden items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-0.5 text-[11px] font-black text-amber-300 sm:inline-flex">
-            <Trophy className="h-3.5 w-3.5" />
-            <span>KOR 2026 · OFFICIAL DEBUT & AWARDS</span>
+          <div className="hidden items-center gap-1.5 sm:inline-flex">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-0.5 text-[11px] font-black text-amber-300">
+              <Trophy className="h-3.5 w-3.5" />
+              <span>KOR 2026 · OFFICIAL DEBUT & AWARDS</span>
+            </span>
+            {settings.aiDifficulty && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-black ${
+                  getAiDifficultyConfig(settings.aiDifficulty).badgeClass
+                }`}
+              >
+                {getAiDifficultyConfig(settings.aiDifficulty).badge}
+              </span>
+            )}
           </div>
           <h1 className="truncate text-sm font-black text-white sm:mt-1.5 sm:text-2xl">
             {gameState.isAllStarChampionship

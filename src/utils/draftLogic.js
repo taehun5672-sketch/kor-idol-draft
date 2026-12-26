@@ -1,6 +1,98 @@
 import { IDOL_MAP, STAT_META } from '../data/idols';
 import { detectHiddenChemistries } from '../data/seasonContent';
 
+// 1) Independent AI Intelligence Difficulty (applies to ALL modes: Snake, 3R Reverse, Auction, Random + Trades!)
+export const AI_DIFFICULTIES = {
+  easy: {
+    id: 'easy',
+    label: '쉬움',
+    badge: '🐣 AI 쉬움',
+    shortBadge: '🐣 쉬움',
+    desc: 'AI 스카우팅이 느슨하고 경매 입찰도 보수적이어서 높은 OVR 드림팀을 구성하기 수월합니다.',
+    cardActive: 'border-emerald-400 bg-emerald-500/20 text-white shadow-[0_0_16px_rgba(52,211,153,0.25)]',
+    badgeClass: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+  },
+  normal: {
+    id: 'normal',
+    label: '보통',
+    badge: '⚖️ AI 보통',
+    shortBadge: '⚖️ 보통',
+    desc: 'OVR·취약 포지션·시너지를 균형 있게 고려해 공정하게 경쟁하는 표준 AI 난이도입니다.',
+    cardActive: 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_16px_rgba(34,211,238,0.25)]',
+    badgeClass: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-300'
+  },
+  hard: {
+    id: 'hard',
+    label: '어려움',
+    badge: '🔥 AI 어려움',
+    shortBadge: '🔥 어려움',
+    desc: '고OVR 에이스 최우선 선점, 유저 히든 케미·약점 견제 픽(Deny), 프로 경매(미끼 호명·호가 압박)와 깐깐한 트레이드를 구사합니다.',
+    cardActive: 'border-rose-400 bg-rose-500/20 text-white shadow-[0_0_18px_rgba(251,113,133,0.3)]',
+    badgeClass: 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+  }
+};
+
+export function normalizeAiDifficulty(raw = 'normal') {
+  if (raw === 'easy' || raw === 'small') return 'easy';
+  if (raw === 'hard' || raw === 'major') return 'hard';
+  return 'normal';
+}
+
+export function getAiDifficultyConfig(difficulty = 'normal') {
+  return AI_DIFFICULTIES[normalizeAiDifficulty(difficulty)] || AI_DIFFICULTIES.normal;
+}
+
+// 2) Independent 3-Tier Agency Size Budget System (for Point Auction Mode C!)
+export const AGENCY_BUDGET_TIERS = {
+  small: {
+    id: 'small',
+    label: '중소 소속사',
+    badge: '🌱 중소 소속사',
+    shortBadge: '🌱 중소',
+    budget: 800,
+    desc: '초기 자본 800P · 알짜 가성비 픽으로 승부하는 언더독 기획사',
+    cardActive: 'border-emerald-400 bg-emerald-500/20 text-white shadow-[0_0_14px_rgba(52,211,153,0.25)]',
+    pillClass: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+  },
+  mid: {
+    id: 'mid',
+    label: '중견 소속사',
+    badge: '🏢 중견 소속사',
+    shortBadge: '🏢 중견',
+    budget: 1000,
+    desc: '초기 자본 1,000P · 표준 균형 자본을 보유한 중견 기획사',
+    cardActive: 'border-cyan-400 bg-cyan-500/20 text-white shadow-[0_0_14px_rgba(34,211,238,0.25)]',
+    pillClass: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-300'
+  },
+  major: {
+    id: 'major',
+    label: '대기업 소속사',
+    badge: '👑 대기업 소속사',
+    shortBadge: '👑 대기업',
+    budget: 1300,
+    desc: '초기 자본 1,300P · 빅4급 압도적 자본력으로 경매를 주도하는 대형 기획사',
+    cardActive: 'border-amber-400 bg-amber-500/20 text-white shadow-[0_0_16px_rgba(251,191,36,0.3)]',
+    pillClass: 'border-amber-400/55 bg-amber-500/20 text-amber-300'
+  }
+};
+
+export function getAgencyTierConfig(tierId = 'mid') {
+  return AGENCY_BUDGET_TIERS[tierId] || AGENCY_BUDGET_TIERS.mid;
+}
+
+const MAJOR_AGENCIES = new Set(['SM', 'JYP', 'YG', '어도어', '쏘스뮤직', '빌리프랩']);
+const MID_AGENCIES = new Set(['스타쉽', '큐브', '웨이크원', '더블랙', '하이업', 'FNC', 'RBW', 'IST', 'WM']);
+
+export function resolveAiAgencyTier(aiBudgetMode = 'mid', agencyId = '', index = 0) {
+  if (aiBudgetMode === 'small' || aiBudgetMode === 'mid' || aiBudgetMode === 'major') {
+    return aiBudgetMode;
+  }
+  // 'mixed': realistic K-POP ecosystem mix based on real agency scale (or rotating tiers)
+  if (MAJOR_AGENCIES.has(agencyId)) return 'major';
+  if (MID_AGENCIES.has(agencyId)) return 'mid';
+  return ['major', 'mid', 'small'][index % 3];
+}
+
 export const DRAFT_MODES = {
   snake: {
     id: 'snake',
@@ -161,63 +253,256 @@ export function computeTeamStats(rosterIds = []) {
 }
 
 /**
- * Smart AI draft pick: prioritizes high OVR + fills weakest stat category + respects same-group limit
+ * Difficulty-aware Smart AI Draft Pick (easy / normal / hard — independent from budget!)
+ * - easy: relaxed scouting, wider randomness (user can assemble high-OVR dream groups comfortably)
+ * - normal: balanced OVR + weakest stat + synergy awareness
+ * - hard: ruthless S-tier priority, exact synergy/Hidden-Chemistry simulation, AND anti-user Deny Picks!
  */
-export function chooseAiPick(availableIdols, team, maxSameGroup = 0) {
+export function chooseAiPick(availableIdols, team, maxSameGroup = 0, options = {}) {
+  const difficulty = normalizeAiDifficulty(options.difficulty);
+  const { allTeams = [] } = options;
   const eligible = availableIdols.filter((idol) => canTeamDraftIdol(team, idol, maxSameGroup));
   const pool = eligible.length ? eligible : availableIdols;
   if (!pool.length) return null;
 
-  const teamStats = computeTeamStats(team.roster || []);
-  let weakestKey = 'visual';
-  if (teamStats.count > 0) {
-    let minVal = Infinity;
-    STAT_META.forEach(({ key }) => {
-      if (teamStats.stats[key] < minVal) {
-        minVal = teamStats.stats[key];
-        weakestKey = key;
-      }
+  const roster = team.roster || [];
+  const teamStats = computeTeamStats(roster);
+  const beforeSyn = roster.length > 0 ? computeTeamSynergies(roster) : { totalBonus: 0 };
+
+  const sortedStats = [...STAT_META].sort(
+    (a, b) => (teamStats.stats[a.key] || 0) - (teamStats.stats[b.key] || 0)
+  );
+  const weakestKey = teamStats.count > 0 ? sortedStats[0]?.key || 'visual' : 'visual';
+  const secondWeakKey = teamStats.count > 0 ? sortedStats[1]?.key || 'vocal' : 'vocal';
+
+  // EASY AI (쉬움): casual scouting, misses some top-tier aces
+  if (difficulty === 'easy') {
+    const scored = pool.map((idol) => {
+      const needBonus = teamStats.count > 0 ? (idol.stats[weakestKey] || 80) * 0.14 : 0;
+      const jitter = Math.random() * 11.5;
+      return {
+        idol,
+        score: idol.ovr * 0.85 + needBonus + jitter
+      };
     });
+    scored.sort((a, b) => b.score - a.score);
+    const topN = scored.slice(0, Math.min(7, scored.length));
+    return topN[Math.floor(Math.random() * topN.length)].idol;
   }
 
-  const scored = pool.map((idol) => {
-    const needBonus = teamStats.count > 0 ? idol.stats[weakestKey] * 0.28 : 0;
-    const jitter = Math.random() * 4.5;
-    return {
-      idol,
-      score: idol.ovr * 1.15 + needBonus + jitter
-    };
+  // Pre-compute human rival profiles for HARD AI anti-user Deny Picks!
+  const humanTeams =
+    difficulty === 'hard' ? (allTeams || []).filter((t) => !t.isAi && (t.roster?.length || 0) > 0) : [];
+  const humanProfiles = humanTeams.map((ht) => {
+    const hStats = computeTeamStats(ht.roster || []);
+    const hSyn = computeTeamSynergies(ht.roster || []);
+    const hWeak = [...STAT_META].sort(
+      (a, b) => (hStats.stats[a.key] || 0) - (hStats.stats[b.key] || 0)
+    )[0]?.key;
+    return { team: ht, stats: hStats, syn: hSyn, weakKey: hWeak };
   });
 
-  scored.sort((a, b) => b.score - a.score);
-  const topN = scored.slice(0, Math.min(3, scored.length));
+  // Pre-filter top candidates by base score before running heavier synergy simulations
+  const baseRanked = pool
+    .map((idol) => {
+      const needPrimary =
+        teamStats.count > 0 ? (idol.stats[weakestKey] || 80) * (difficulty === 'hard' ? 0.42 : 0.28) : 0;
+      const needSecondary =
+        difficulty === 'hard' && teamStats.count >= 2
+          ? (idol.stats[secondWeakKey] || 80) * 0.18
+          : 0;
+      const tierBoost =
+        difficulty === 'hard'
+          ? idol.ovr >= 92
+            ? 4.2
+            : idol.ovr >= 89
+              ? 2.2
+              : idol.ovr <= 82
+                ? -3.0
+                : 0
+          : 0;
+      const ovrWeight = difficulty === 'hard' ? 1.55 : 1.18;
+      return {
+        idol,
+        base: idol.ovr * ovrWeight + needPrimary + needSecondary + tierBoost
+      };
+    })
+    .sort((a, b) => b.base - a.base);
+
+  const shortlist = baseRanked.slice(0, Math.min(difficulty === 'hard' ? 26 : 14, baseRanked.length));
+
+  const finalScored = shortlist.map(({ idol, base }) => {
+    let bonus = 0;
+
+    // Exact synergy & Hidden Chemistry delta for AI's own roster
+    if (roster.length > 0) {
+      const afterSyn = computeTeamSynergies([...roster, idol.id]);
+      const synDelta = Math.max(0, afterSyn.totalBonus - beforeSyn.totalBonus);
+      bonus += synDelta * (difficulty === 'hard' ? 2.5 : 1.3);
+    }
+
+    // HARD AI: Anti-User Deny Pick (blocks user's Hidden Chemistries, weak-stat fixers & supergroup OVR!)
+    if (difficulty === 'hard' && humanProfiles.length > 0) {
+      let maxDeny = 0;
+      humanProfiles.forEach(({ team: ht, stats: hStats, syn: hSyn, weakKey: hWeak }) => {
+        if (!canTeamDraftIdol(ht, idol, maxSameGroup)) return;
+        let deny = 0;
+        if (idol.ovr >= 85) {
+          const userAfterSyn = computeTeamSynergies([...(ht.roster || []), idol.id]);
+          const userSynGain = userAfterSyn.totalBonus - hSyn.totalBonus;
+          if (userSynGain >= 1.2) deny += Math.min(4.2, userSynGain * 1.65);
+        }
+        if (hWeak && (hStats.stats[hWeak] || 90) < 84 && (idol.stats[hWeak] || 0) >= 91) {
+          deny += 2.2;
+        }
+        if (hStats.ovr >= 88.5 && idol.ovr >= 91) {
+          deny += 2.6;
+        }
+        if (deny > maxDeny) maxDeny = deny;
+      });
+      bonus += maxDeny;
+    }
+
+    const jitter = difficulty === 'hard' ? Math.random() * 0.75 : Math.random() * 3.8;
+    return { idol, score: base + bonus + jitter };
+  });
+
+  finalScored.sort((a, b) => b.score - a.score);
+
+  if (difficulty === 'hard') {
+    // Hard AI is razor-sharp: almost always snipes #1 optimal pick!
+    return finalScored[0].idol;
+  }
+
+  const topN = finalScored.slice(0, Math.min(3, finalScored.length));
   return topN[Math.floor(Math.random() * topN.length)].idol;
 }
 
 /**
- * AI Auction Nomination: picks an attractive high-value idol to nominate
+ * Difficulty-aware AI Auction Nomination
+ * - hard: mixes own-ace nominations with "Budget Drain Traps" targeting idols the human player wants!
  */
-export function chooseAiNomination(availableIdols, team, maxSameGroup = 0) {
-  return chooseAiPick(availableIdols, team, maxSameGroup);
+export function chooseAiNomination(availableIdols, team, maxSameGroup = 0, options = {}) {
+  const difficulty = normalizeAiDifficulty(options.difficulty);
+  const { allTeams = [] } = options;
+
+  if (difficulty === 'hard' && Math.random() < 0.45) {
+    const richHumans = (allTeams || []).filter(
+      (t) => !t.isAi && (t.budget || 0) >= 350 && (t.roster?.length || 0) < 9
+    );
+    if (richHumans.length > 0) {
+      // Nominate a high-profile star (OVR 89+) that the human player will fiercely bid on to drain their budget!
+      const baitPool = availableIdols
+        .filter((i) => i.ovr >= 89)
+        .sort((a, b) => b.ovr - a.ovr)
+        .slice(0, 12);
+      if (baitPool.length > 0) {
+        const targetHuman = richHumans[0];
+        const hSyn = computeTeamSynergies(targetHuman.roster || []);
+        const scoredBait = baitPool.map((idol) => {
+          const synGain =
+            (targetHuman.roster?.length || 0) > 0
+              ? computeTeamSynergies([...(targetHuman.roster || []), idol.id]).totalBonus -
+                hSyn.totalBonus
+              : 0;
+          return { idol, score: idol.ovr + synGain * 3.2 + Math.random() * 2.5 };
+        });
+        scoredBait.sort((a, b) => b.score - a.score);
+        return scoredBait[0].idol;
+      }
+    }
+  }
+
+  return chooseAiPick(availableIdols, team, maxSameGroup, options);
 }
 
 /**
- * AI Valuation for an idol on the auction block
+ * Difficulty-aware AI Auction Valuation (independent from agency budget tier!)
+ * - easy: conservative valuation, easier for user to win bargains
+ * - normal: balanced market valuation with synergy consideration
+ * - hard: scarcity-aware, synergy-precise, budget-disciplined, AND drives up prices when user tries to steal stars cheaply!
  */
-export function computeAiBidTarget(idol, team, totalRounds) {
+export function computeAiBidTarget(idol, team, totalRounds, options = {}) {
   if (!idol || !team) return 0;
+  const difficulty = normalizeAiDifficulty(options.difficulty);
+  const {
+    allTeams = [],
+    availableIdols = [],
+    currentBid = 10,
+    highestBidderId = null,
+    isBlind = false
+  } = options;
+
   const maxAllowed = getMaxAllowedBid(team, totalRounds);
   if (maxAllowed < 10) return 0;
 
-  const slotsLeft = Math.max(1, totalRounds - (team.roster?.length || 0));
+  const roster = team.roster || [];
+  const slotsLeft = Math.max(1, totalRounds - roster.length);
   const avgPerSlot = (team.budget || 0) / slotsLeft;
 
-  // Base valuation based on realistic OVR scale (72~95)
-  const tierFactor = Math.max(0.35, Math.min(2.5, 0.45 + (idol.ovr - 78) * 0.145));
-  const noise = 0.86 + Math.random() * 0.28;
-  const rawTarget = Math.round((avgPerSlot * tierFactor * noise) / 10) * 10;
+  // Compute exact synergy & weak-stat fit boost for this AI club
+  let fitMultiplier = 1.0;
+  if (roster.length > 0) {
+    const beforeSyn = computeTeamSynergies(roster);
+    const afterSyn = computeTeamSynergies([...roster, idol.id]);
+    const synDelta = Math.max(0, afterSyn.totalBonus - beforeSyn.totalBonus);
+    const tStats = computeTeamStats(roster);
+    const weakestKey = [...STAT_META].sort(
+      (a, b) => (tStats.stats[a.key] || 0) - (tStats.stats[b.key] || 0)
+    )[0]?.key;
+    const weakBonus = weakestKey && (idol.stats[weakestKey] || 0) >= 90 ? 0.12 : 0;
+    fitMultiplier += Math.min(0.38, synDelta * (difficulty === 'hard' ? 0.14 : 0.08) + weakBonus);
+  }
 
-  return Math.max(10, Math.min(maxAllowed, rawTarget));
+  if (difficulty === 'easy') {
+    const tierFactor = Math.max(0.32, Math.min(1.85, 0.42 + (idol.ovr - 79) * 0.11));
+    const noise = 0.78 + Math.random() * 0.24;
+    const rawTarget = Math.round((avgPerSlot * tierFactor * fitMultiplier * 0.84 * noise) / 10) * 10;
+    return Math.max(10, Math.min(maxAllowed, rawTarget));
+  }
+
+  if (difficulty === 'normal') {
+    const tierFactor = Math.max(0.35, Math.min(2.45, 0.46 + (idol.ovr - 78) * 0.145));
+    const noise = 0.88 + Math.random() * 0.24;
+    const rawTarget = Math.round((avgPerSlot * tierFactor * fitMultiplier * noise) / 10) * 10;
+    return Math.max(10, Math.min(maxAllowed, rawTarget));
+  }
+
+  // HARD AI (프로 경매 AI!)
+  const totalOpenSlots = (allTeams || []).reduce(
+    (sum, t) => sum + Math.max(0, totalRounds - (t.roster?.length || 0)),
+    0
+  );
+  const eliteLeft = (availableIdols || []).filter((i) => i.ovr >= 91).length;
+  const scarcityBoost =
+    idol.ovr >= 91 && totalOpenSlots > 0
+      ? eliteLeft <= Math.max(3, totalOpenSlots * 0.45)
+        ? 1.22
+        : 1.1
+      : 1.0;
+
+  const tierFactor =
+    idol.ovr <= 83
+      ? Math.max(0.28, 0.34 + (idol.ovr - 78) * 0.05)
+      : Math.max(0.65, Math.min(2.95, 0.62 + (idol.ovr - 81) * 0.175));
+
+  const noise = isBlind ? 0.96 + Math.random() * 0.18 : 0.94 + Math.random() * 0.14;
+  let target = Math.round((avgPerSlot * tierFactor * fitMultiplier * scarcityBoost * noise) / 10) * 10;
+
+  // Anti-Bargain Bid Driving: never let a human player steal an OVR 88+ ace for cheap!
+  const highestTeam = (allTeams || []).find((t) => t.id === highestBidderId);
+  if (highestTeam && !highestTeam.isAi && idol.ovr >= 88) {
+    const fairFloor = Math.round((avgPerSlot * (0.72 + (idol.ovr - 87) * 0.22)) / 10) * 10;
+    if (currentBid < fairFloor) {
+      target = Math.max(target, fairFloor);
+    }
+  }
+
+  if (isBlind && idol.ovr >= 89) {
+    target += Math.random() < 0.6 ? 20 : 10;
+  }
+
+  return Math.max(10, Math.min(maxAllowed, target));
 }
 
 /**
@@ -1143,7 +1428,8 @@ export function simulateSingleMusicShow(
  * Evaluate a 1:1 Post-Draft Trade Proposal from the Target Club's (teamB) perspective!
  * Used by AI clubs to realistically ACCEPT fair/beneficial trades and REJECT losing ones.
  */
-export function evaluateTradeOffer(teamA, memberAId, teamB, memberBId) {
+export function evaluateTradeOffer(teamA, memberAId, teamB, memberBId, rawDifficulty = 'normal') {
+  const difficulty = normalizeAiDifficulty(rawDifficulty);
   const memberA = IDOL_MAP[memberAId]; // Incoming to teamB
   const memberB = IDOL_MAP[memberBId]; // Outgoing from teamB
   if (!teamA || !teamB || !memberA || !memberB) {
@@ -1183,13 +1469,17 @@ export function evaluateTradeOffer(teamA, memberAId, teamB, memberBId) {
   // Franchise Ace protection: AI is strongly reluctant to trade away its #1 highest-OVR ace for a downgrade
   const teamBMembers = rosterB.map((id) => IDOL_MAP[id]).filter(Boolean);
   const maxOvrB = Math.max(...teamBMembers.map((m) => m.ovr), 0);
-  const isAceOutgoing = memberB.ovr >= maxOvrB && memberB.ovr >= 88;
-  const acePenalty = isAceOutgoing && ovrDiff < 0 ? -1.9 : 0;
+  const aceThreshold = difficulty === 'hard' ? 86 : 88;
+  const isAceOutgoing = memberB.ovr >= maxOvrB && memberB.ovr >= aceThreshold;
+  const acePenalty = isAceOutgoing && ovrDiff < 0 ? (difficulty === 'hard' ? -2.8 : -1.9) : 0;
 
   const netScore = +(ovrDiff * 0.55 + effGain * 1.15 + needBonus + acePenalty).toFixed(2);
 
-  // AI accepts if trade is roughly fair or beneficial, and not a clear Ace downgrade without huge synergy gain
-  const accepted = netScore >= -0.45 && !(isAceOutgoing && ovrDiff <= -1 && synGain < 1.0);
+  // Difficulty-scaled acceptance threshold!
+  const minThreshold = difficulty === 'easy' ? -1.15 : difficulty === 'hard' ? 0.45 : -0.45;
+  const accepted =
+    netScore >= minThreshold &&
+    !(isAceOutgoing && ovrDiff <= -1 && synGain < (difficulty === 'hard' ? 1.8 : 1.0));
 
   let aiQuote = '';
   let verdictLabel = '';
@@ -1207,7 +1497,9 @@ export function evaluateTradeOffer(teamA, memberAId, teamB, memberBId) {
     }
   } else {
     verdictLabel = '거절 유력';
-    if (isAceOutgoing && ovrDiff < 0) {
+    if (difficulty === 'hard' && netScore >= -0.45 && netScore < 0.45) {
+      aiQuote = `🔥 [${teamB.name} · AI 어려움] 거절: "비슷한 교환엔 관심 없습니다. 확실한 전력 상승 카드를 가져오세요."`;
+    } else if (isAceOutgoing && ovrDiff < 0) {
       aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "${memberB.name}(OVR ${memberB.ovr})는 우리 구단 핵심 에이스입니다! 더 높은 가치의 멤버를 제안해 주세요."`;
     } else if (synGain <= -0.8) {
       aiQuote = `🙅‍♂️ [${teamB.name}] 거절: "${memberB.name}를 보내면 우리 팀 시너지(${synGain})가 깨져서 손해가 큽니다."`;

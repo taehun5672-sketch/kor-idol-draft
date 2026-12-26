@@ -22,7 +22,14 @@ import {
 } from 'lucide-react';
 import { IDOLS, IDOL_MAP, SHOWCASE_IDS } from '../data/idols';
 import { AGENCIES, AgencyLogo } from '../data/agencyLogos';
-import { DRAFT_MODES } from '../utils/draftLogic';
+import {
+  AGENCY_BUDGET_TIERS,
+  AI_DIFFICULTIES,
+  DRAFT_MODES,
+  getAgencyTierConfig,
+  getAiDifficultyConfig,
+  resolveAiAgencyTier
+} from '../utils/draftLogic';
 import PhotoCard from '../components/PhotoCard';
 
 const DEFAULT_AI_PRESETS = [
@@ -70,6 +77,9 @@ export default function LobbyFlow({
   const [maxSameGroup, setMaxSameGroup] = useState(2); // 0 = unlimited
   const [rouletteEnabled, setRouletteEnabled] = useState(true);
   const [missionsEnabled, setMissionsEnabled] = useState(true); // 2-2: Toggleable Secret Mission Cards!
+  const [aiDifficulty, setAiDifficulty] = useState('normal'); // Independent AI intelligence: 'easy' | 'normal' | 'hard'
+  const [userAgencyTier, setUserAgencyTier] = useState('mid'); // Independent Auction budget tier: 'small'(800) | 'mid'(1000) | 'major'(1300)
+  const [aiAgencyTier, setAiAgencyTier] = useState('mid'); // 'small' | 'mid' | 'major' | 'mixed'
   const [clubName, setClubName] = useState('KOR 올스타즈');
   const [clubAgency, setClubAgency] = useState('스타쉽');
 
@@ -103,6 +113,8 @@ export default function LobbyFlow({
 
   const handleLaunchGame = async () => {
     const cleanName = clubName.trim() || 'KOR 올스타즈';
+    const diffCfg = getAiDifficultyConfig(aiDifficulty);
+    const userTierCfg = getAgencyTierConfig(userAgencyTier);
     const settings = {
       playType,
       draftMode,
@@ -114,7 +126,10 @@ export default function LobbyFlow({
       maxSameGroup,
       rouletteEnabled,
       missionsEnabled,
-      initialBudget: 1000
+      aiDifficulty: diffCfg.id,
+      userAgencyTier: userTierCfg.id,
+      aiAgencyTier,
+      initialBudget: userTierCfg.budget
     };
 
     if (playType === 'local') {
@@ -127,10 +142,11 @@ export default function LobbyFlow({
           id: 'team_user',
           name: cleanName,
           agency: clubAgency,
+          agencyTier: draftMode === 'auction' ? userTierCfg.id : null,
           isAi: false,
           ownerUid: currentUid || 'local_user',
           roster: [],
-          budget: 1000
+          budget: userTierCfg.budget
         }
       ];
 
@@ -139,14 +155,17 @@ export default function LobbyFlow({
           name: `AI 구단 ${i}`,
           agency: fallbackAgencies[(i - 1) % fallbackAgencies.length]?.id || 'SM'
         };
+        const resolvedTierId = resolveAiAgencyTier(aiAgencyTier, preset.agency, i - 1);
+        const aiTierCfg = getAgencyTierConfig(resolvedTierId);
         teams.push({
           id: `team_ai_${i}`,
           name: preset.name,
           agency: preset.agency,
+          agencyTier: draftMode === 'auction' ? aiTierCfg.id : null,
           isAi: true,
           ownerUid: `ai_${i}`,
           roster: [],
-          budget: 1000
+          budget: aiTierCfg.budget
         });
       }
 
@@ -257,9 +276,10 @@ export default function LobbyFlow({
               </div>
             </div>
             <div className="rounded-xl border border-slate-700/80 bg-[#182036] p-3">
-              <div className="text-[11px] font-bold text-slate-400">순번 룰렛</div>
+              <div className="text-[11px] font-bold text-slate-400">AI 난이도 / 순번</div>
               <div className="mt-0.5 text-sm font-black text-amber-300">
-                {onlineRoom.settings?.rouletteEnabled ? 'ON (추첨 진행)' : 'OFF (입장순)'}
+                {getAiDifficultyConfig(onlineRoom.settings?.aiDifficulty).shortBadge} ·{' '}
+                {onlineRoom.settings?.rouletteEnabled ? '룰렛 ON' : '입장순'}
               </div>
             </div>
           </div>
@@ -788,6 +808,137 @@ export default function LobbyFlow({
                   </select>
                 </div>
               </div>
+
+              {/* 1) Independent AI Difficulty (Applies to ALL 4 Draft Modes!) */}
+              <div className="rounded-2xl border border-slate-700/90 bg-[#181f33] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-cyan-200">
+                    🤖 AI 스카우팅 · 운영 난이도 (전 모드 공통)
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${getAiDifficultyConfig(aiDifficulty).badgeClass}`}
+                  >
+                    {getAiDifficultyConfig(aiDifficulty).badge}
+                  </span>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                  {Object.values(AI_DIFFICULTIES).map((tier) => {
+                    const active = aiDifficulty === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        onClick={() => setAiDifficulty(tier.id)}
+                        className={`rounded-xl border-2 px-2 py-2.5 text-center text-xs font-black transition ${
+                          active
+                            ? tier.cardActive
+                            : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {tier.badge}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="mt-2 text-[11px] font-medium leading-relaxed text-slate-300">
+                  {getAiDifficultyConfig(aiDifficulty).desc}
+                </p>
+              </div>
+
+              {/* 2) Independent 3-Tier Agency Budget Setting (Auction Mode C Only!) */}
+              {draftMode === 'auction' && (
+                <div className="space-y-3 rounded-2xl border border-amber-500/45 bg-[#191e32] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-amber-200">
+                      🏢 경매 소속사 규모별 자본 설정 (난이도 별개)
+                    </span>
+                    <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-black text-amber-300">
+                      내 구단 {getAgencyTierConfig(userAgencyTier).budget.toLocaleString()}P · AI{' '}
+                      {aiAgencyTier === 'mixed'
+                        ? '800~1,300P 혼합'
+                        : `${getAgencyTierConfig(aiAgencyTier).budget.toLocaleString()}P`}
+                    </span>
+                  </div>
+
+                  {/* My Agency Budget Tier */}
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-bold text-slate-300">
+                      내 소속사 규모 (내 초기 포인트)
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {Object.values(AGENCY_BUDGET_TIERS).map((tier) => {
+                        const active = userAgencyTier === tier.id;
+                        return (
+                          <button
+                            key={tier.id}
+                            type="button"
+                            onClick={() => setUserAgencyTier(tier.id)}
+                            className={`flex flex-col items-center rounded-xl border-2 px-1.5 py-2 text-center transition ${
+                              active
+                                ? tier.cardActive
+                                : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            <span className="whitespace-nowrap text-[11px] font-black">
+                              {tier.badge}
+                            </span>
+                            <span className="mt-0.5 font-mono text-[10px] font-extrabold opacity-85">
+                              {tier.budget.toLocaleString()}P
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Rival AI Agency Budget Tier */}
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-bold text-slate-300">
+                      상대 AI 소속사 규모 (AI 초기 포인트)
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {Object.values(AGENCY_BUDGET_TIERS).map((tier) => {
+                        const active = aiAgencyTier === tier.id;
+                        return (
+                          <button
+                            key={tier.id}
+                            type="button"
+                            onClick={() => setAiAgencyTier(tier.id)}
+                            className={`flex flex-col items-center rounded-xl border-2 px-1 py-2 text-center transition ${
+                              active
+                                ? tier.cardActive
+                                : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            <span className="whitespace-nowrap text-[11px] font-black">
+                              {tier.shortBadge}
+                            </span>
+                            <span className="mt-0.5 font-mono text-[10px] font-extrabold opacity-85">
+                              {tier.budget.toLocaleString()}P
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setAiAgencyTier('mixed')}
+                        className={`flex flex-col items-center rounded-xl border-2 px-1 py-2 text-center transition ${
+                          aiAgencyTier === 'mixed'
+                            ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white shadow-[0_0_14px_rgba(232,121,249,0.25)]'
+                            : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap text-[11px] font-black">🎲 혼합</span>
+                        <span className="mt-0.5 text-[10px] font-extrabold opacity-85">
+                          소속사별
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* 1R Order Roulette Toggle */}
               <div className="flex items-center justify-between rounded-2xl border border-slate-700 bg-[#181f33] px-4 py-3">

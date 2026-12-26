@@ -12,7 +12,13 @@ import {
 import { IDOLS } from './data/idols';
 import { AGENCIES } from './data/agencyLogos';
 import { assignSecretMissions } from './data/seasonContent';
-import { buildDraftSchedule, shuffleArray } from './utils/draftLogic';
+import {
+  buildDraftSchedule,
+  getAgencyTierConfig,
+  getAiDifficultyConfig,
+  resolveAiAgencyTier,
+  shuffleArray
+} from './utils/draftLogic';
 import LobbyFlow from './pages/LobbyFlow';
 import InspectModal from './components/InspectModal';
 import VolumeMixerButton from './components/VolumeMixerButton';
@@ -196,7 +202,7 @@ export default function App() {
         {
           id: `welcome_${Date.now()}`,
           system: true,
-          text: `🎉 KOR 2026 IDOL DRAFT ARENA에 오신 것을 환영합니다! (${teams.length}개 구단 · ${settings.rounds}라운드${settings.missionsEnabled ? ' · 🎯 비밀 미션 ON' : ''})`
+          text: `🎉 KOR 2026 IDOL DRAFT ARENA 개막! (${teams.length}개 구단 · ${settings.rounds}R · ${getAiDifficultyConfig(settings.aiDifficulty).badge}${settings.missionsEnabled ? ' · 🎯 비밀 미션 ON' : ''})`
         }
       ],
       auction: initialAuction,
@@ -212,14 +218,16 @@ export default function App() {
     setOnlineError('');
     const code = generateRoomCode();
     const myUid = uid || `host_${Date.now()}`;
+    const hostTierCfg = getAgencyTierConfig(settings.userAgencyTier);
     const hostTeam = {
       id: `team_${myUid.slice(0, 8)}`,
       name: hostClub.name,
       agency: hostClub.agency,
+      agencyTier: settings.draftMode === 'auction' ? hostTierCfg.id : null,
       isAi: false,
       ownerUid: myUid,
       roster: [],
-      budget: settings.initialBudget || 1000
+      budget: settings.initialBudget || hostTierCfg.budget
     };
 
     try {
@@ -312,14 +320,21 @@ export default function App() {
     const usedAgencies = new Set(currentTeams.map((t) => t.agency));
     const nextAgency = AGENCIES.find((a) => !usedAgencies.has(a.id))?.id || 'A2O';
     const aiNum = currentTeams.filter((t) => t.isAi).length + 1;
+    const resolvedTierId = resolveAiAgencyTier(
+      onlineRoom.settings?.aiAgencyTier || 'mid',
+      nextAgency,
+      aiNum - 1
+    );
+    const aiTierCfg = getAgencyTierConfig(resolvedTierId);
     const aiTeam = {
       id: `team_ai_${Date.now()}_${aiNum}`,
       name: `AI 구단 ${aiNum}`,
       agency: nextAgency,
+      agencyTier: onlineRoom.settings?.draftMode === 'auction' ? aiTierCfg.id : null,
       isAi: true,
       ownerUid: `ai_${aiNum}`,
       roster: [],
-      budget: onlineRoom.settings?.initialBudget || 1000
+      budget: aiTierCfg.budget
     };
     await updateOnlineRoom(onlineRoom.roomCode, {
       teams: [...currentTeams, aiTeam]
