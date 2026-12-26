@@ -386,14 +386,15 @@ export default function AdminPhotoModal({
     reader.readAsText(file);
   };
 
-  // Copy ?play=1 locked player link
+  // Copy clean player link (default URL is now 100% locked for all non-admin visitors!)
   const handleCopyPlayLink = async () => {
     const url = new URL(window.location.href);
-    url.searchParams.set('play', '1');
+    url.searchParams.delete('admin');
+    url.searchParams.delete('play');
     try {
       await navigator.clipboard.writeText(url.toString());
       setCopiedPlayLink(true);
-      showToast('🔗 플레이 전용(?play=1) 잠금 링크를 복사했습니다!');
+      showToast('🔗 안전한 플레이어 공유 링크를 복사했습니다! (기본 주소 자동 잠금)');
       setTimeout(() => setCopiedPlayLink(false), 2200);
     } catch {
       showToast(`복사 실패 — 직접 복사: ${url.toString()}`);
@@ -467,7 +468,7 @@ export default function AdminPhotoModal({
               className="flex items-center gap-1.5 rounded-xl border border-emerald-400/60 bg-emerald-500/20 px-3 py-2 text-xs font-black text-emerald-200 transition hover:bg-emerald-500/30"
             >
               {copiedPlayLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>?play=1 플레이어 링크 복사</span>
+              <span>플레이어 공유 링크 복사</span>
             </button>
             <button
               type="button"

@@ -1,10 +1,25 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Eye, Camera, ShieldCheck, ArrowLeft, BookMarked, BookOpen, Tv, Trophy, Crown } from 'lucide-react';
+import {
+  Eye,
+  Camera,
+  ShieldCheck,
+  ArrowLeft,
+  BookMarked,
+  BookOpen,
+  Tv,
+  Trophy,
+  Crown,
+  Lock,
+  LogOut
+} from 'lucide-react';
 import {
   createOnlineRoom,
-  ensureAnonymousAuth,
   fetchOnlineRoom,
+  isVerifiedAdminUser,
   publishLiveMaster,
+  signInAsAdminWithGoogle,
+  signOutAdminToGuest,
+  subscribeAuthSession,
   subscribeLiveMaster,
   subscribeOnlineRoom,
   updateOnlineRoom
@@ -41,14 +56,27 @@ function generateRoomCode() {
 }
 
 export default function App() {
-  // Strict ?play=1 lock: completely hides all admin buttons, preview toggles, and photo/text edit UI
-  const isPlayOnly = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('play') === '1';
+  // Default URL (/) and ?play=1 are 100% Player-Only!
+  // Admin controls ONLY unlock after Google Auth sign-in with the verified ADMIN_EMAIL (?admin=1 gate).
+  const { isPlayParam, isAdminParam } = useMemo(() => {
+    if (typeof window === 'undefined') return { isPlayParam: false, isAdminParam: false };
+    const params = new URLSearchParams(window.location.search);
+    const play = params.get('play') === '1';
+    const admin = !play && params.get('admin') === '1';
+    return { isPlayParam: play, isAdminParam: admin };
   }, []);
 
+  const [authUser, setAuthUser] = useState(null);
   const [uid, setUid] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+
+  const isAdmin = !isPlayParam && isVerifiedAdminUser(authUser);
+  const isPlayOnly = !isAdmin;
+
+  // Admin Google Login Gate (ONLY opened when visiting ?admin=1 while not signed in as verified admin)
+  const [showAdminGate, setShowAdminGate] = useState(() => isAdminParam);
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState('');
 
   // Live master photo & text-mode state (realtime synced via kor_live_master/main)
   const [liveMaster, setLiveMaster] = useState({
@@ -90,37 +118,52 @@ export default function App() {
   const [onlineRoom, setOnlineRoom] = useState(null);
   const [onlineError, setOnlineError] = useState('');
 
-  // 1. Firebase Anonymous Auth + Live Master Real-Time Subscription
+  // 1. Firebase Auth (Verified Admin Google OR Anonymous Player) + Live Master Real-Time Subscription
   useEffect(() => {
     let unsubLive = null;
     let active = true;
 
-    ensureAnonymousAuth().then((user) => {
-      if (!active) return;
-      setUid(user?.uid || `guest_${Math.random().toString(36).slice(2, 10)}`);
-      setAuthReady(true);
+    const unsubAuth = subscribeAuthSession(
+      (user) => {
+        if (!active) return;
+        setAuthUser(user || null);
+        setUid(user?.uid || `guest_${Math.random().toString(36).slice(2, 10)}`);
+        setAuthReady(true);
 
-      unsubLive = subscribeLiveMaster(
-        (data) => {
-          if (!active) return;
-          setLiveMaster({
-            photos: data?.photos || {},
-            textModes: data?.textModes || {},
-            textThemes: data?.textThemes || {},
-            songBottoms: data?.songBottoms || {},
-            photoPositions: data?.photoPositions || {}
-          });
-          setSyncStatus('synced');
-        },
-        () => {
-          if (!active) return;
-          setSyncStatus('error');
+        if (isVerifiedAdminUser(user)) {
+          setShowAdminGate(false);
+          setAdminAuthError('');
         }
-      );
-    });
+
+        if (!unsubLive) {
+          unsubLive = subscribeLiveMaster(
+            (data) => {
+              if (!active) return;
+              setLiveMaster({
+                photos: data?.photos || {},
+                textModes: data?.textModes || {},
+                textThemes: data?.textThemes || {},
+                songBottoms: data?.songBottoms || {},
+                photoPositions: data?.photoPositions || {}
+              });
+              setSyncStatus('synced');
+            },
+            () => {
+              if (!active) return;
+              setSyncStatus('error');
+            }
+          );
+        }
+      },
+      (rejectMsg) => {
+        if (!active) return;
+        setAdminAuthError(rejectMsg);
+      }
+    );
 
     return () => {
       active = false;
+      if (unsubAuth) unsubAuth();
       if (unsubLive) unsubLive();
     };
   }, []);
@@ -149,13 +192,58 @@ export default function App() {
     return () => unsub();
   }, [onlineRoomCode]);
 
+  // Admin Auth Handlers
+  const handleAdminGoogleLogin = async () => {
+    setAdminAuthError('');
+    setAdminAuthLoading(true);
+    try {
+      const user = await signInAsAdminWithGoogle();
+      if (user && isVerifiedAdminUser(user)) {
+        setShowAdminGate(false);
+      }
+    } catch (err) {
+      setAdminAuthError(err?.message || '관리자 로그인에 실패했습니다.');
+    } finally {
+      setAdminAuthLoading(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    setShowAdminModal(false);
+    setPlayerPreview(false);
+    await signOutAdminToGuest();
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('admin')) {
+        url.searchParams.delete('admin');
+        window.history.replaceState({}, '', url.pathname + url.search);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCloseAdminGate = () => {
+    setShowAdminGate(false);
+    setAdminAuthError('');
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('admin')) {
+        url.searchParams.delete('admin');
+        window.history.replaceState({}, '', url.pathname + url.search);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   // Admin handler: update local state & auto-publish immediately to kor_live_master/main
   const handleUpdateLiveMaster = async (nextPayload) => {
-    if (isPlayOnly) return;
+    if (!isAdmin) return;
     setLiveMaster(nextPayload);
     setSyncStatus('saving');
     try {
-      await publishLiveMaster(nextPayload, uid || 'admin');
+      await publishLiveMaster(nextPayload, authUser?.email || uid || 'admin');
       setSyncStatus('synced');
     } catch (err) {
       console.warn('[KOR Admin] Live publish failed:', err?.message || err);
@@ -687,6 +775,16 @@ export default function App() {
                   <Camera className="h-3.5 w-3.5 shrink-0" />
                   <span>관리 & 배포</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={handleAdminLogout}
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-rose-400/50 bg-rose-500/15 px-2.5 py-1.5 text-xs font-black text-rose-200 transition hover:bg-rose-500/25"
+                  title="관리자 로그아웃 (일반 플레이어 모드로 전환)"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden xl:inline">로그아웃</span>
+                </button>
               </div>
             )}
 
@@ -712,16 +810,16 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile-Only Compact Admin Quick Bar (zero overflow, 100% hidden in ?play=1!) */}
+        {/* Mobile-Only Compact Admin Quick Bar (zero overflow, 100% hidden for all non-admin players!) */}
         {showAdminControls && (
-          <div className="grid grid-cols-4 gap-1.5 border-t border-slate-800/80 bg-[#0d1221]/95 px-2.5 py-1.5 sm:hidden">
+          <div className="grid grid-cols-5 gap-1 border-t border-slate-800/80 bg-[#0d1221]/95 px-2 py-1.5 sm:hidden">
             <button
               type="button"
               onClick={() => handleAdminQuickJump('battle')}
               className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/15 py-1 text-[10px] font-black text-fuchsia-200"
             >
               <Tv className="h-3 w-3 shrink-0 text-fuchsia-300" />
-              <span>음방 테스트</span>
+              <span>음방</span>
             </button>
             <button
               type="button"
@@ -745,7 +843,15 @@ export default function App() {
               className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/50 bg-cyan-500/15 py-1 text-[10px] font-black text-cyan-200"
             >
               <Camera className="h-3 w-3 shrink-0" />
-              <span>관리·배포</span>
+              <span>관리</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAdminLogout}
+              className="flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-rose-400/50 bg-rose-500/15 py-1 text-[10px] font-black text-rose-200"
+            >
+              <LogOut className="h-3 w-3 shrink-0" />
+              <span>종료</span>
             </button>
           </div>
         )}
@@ -845,8 +951,8 @@ export default function App() {
         onClose={() => setInspectedIdol(null)}
       />
 
-      {/* Admin Photo & Live Deploy Modal — NEVER mounted when ?play=1 */}
-      {!isPlayOnly && showAdminModal && (
+      {/* Admin Photo & Live Deploy Modal — NEVER mounted unless authenticated as verified Admin */}
+      {isAdmin && showAdminModal && (
         <Suspense fallback={null}>
           <AdminPhotoModal
             open={showAdminModal}
@@ -856,6 +962,44 @@ export default function App() {
             syncStatus={syncStatus}
           />
         </Suspense>
+      )}
+
+      {/* Secret Admin Google Auth Gate — ONLY appears when explicitly visiting ?admin=1 while signed out */}
+      {showAdminGate && !isAdmin && !isPlayParam && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-cyan-400/60 bg-[#101628] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/50 bg-cyan-500/15 text-cyan-300">
+              <Lock className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 text-lg font-black text-white">KOR 관리자 인증</h2>
+            <p className="mt-1.5 break-keep text-xs font-semibold leading-relaxed text-slate-400">
+              지정된 관리자 Google 계정으로 로그인해야 사진 관리·실시간 배포·테스트 메뉴에 접근할 수 있습니다.
+            </p>
+
+            {adminAuthError && (
+              <div className="mt-3 rounded-xl border border-rose-400/60 bg-rose-500/15 px-3 py-2 text-xs font-black text-rose-200">
+                {adminAuthError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={adminAuthLoading}
+              onClick={handleAdminGoogleLogin}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:opacity-50"
+            >
+              <span>{adminAuthLoading ? 'Google 로그인 중...' : '🔐 Google 계정으로 관리자 로그인'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCloseAdminGate}
+              className="mt-2.5 w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-bold text-slate-300 hover:border-slate-500 hover:text-white"
+            >
+              일반 플레이어로 돌아가기
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

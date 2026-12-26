@@ -1,5 +1,14 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import {
+  getAuth,
+  signInAnonymously,
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut
+} from 'firebase/auth';
 import {
   getFirestore,
   doc,
@@ -11,6 +20,12 @@ import {
 } from 'firebase/firestore';
 
 export const APP_ID = 'kor-idol-draft-2026';
+export const ADMIN_EMAIL = 'taehun5672@gmail.com';
+
+export function isVerifiedAdminUser(user) {
+  if (!user || user.isAnonymous || !user.email) return false;
+  return user.email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
+}
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyC7IevHfPib4oSjK8UhKfSuekQXeaHlGlw',
@@ -47,8 +62,54 @@ export const getUserBackupDocRef = (uid) =>
   doc(db, 'artifacts', APP_ID, 'users', uid, 'backups', 'photos');
 
 /**
- * Ensures Firebase Anonymous Auth session
+ * Ensures Firebase Auth session (preserves verified Admin Google login, or signs in Anonymously for players).
+ * Also rejects & boots any non-admin non-anonymous Google account back to anonymous player mode.
  */
+export function subscribeAuthSession(onUserChange, onAdminRejected) {
+  // Handle redirect return (for mobile browsers where popup falls back to redirect)
+  getRedirectResult(auth)
+    .then(async (cred) => {
+      if (cred?.user && !cred.user.isAnonymous && !isVerifiedAdminUser(cred.user)) {
+        await signOut(auth).catch(() => {});
+        await signInAnonymously(auth).catch(() => {});
+        if (onAdminRejected) {
+          onAdminRejected('⛔ 지정된 관리자 계정만 로그인할 수 있습니다.');
+        }
+      }
+    })
+    .catch((err) => {
+      if (err?.code && err.code !== 'auth/popup-closed-by-user') {
+        console.warn('[KOR Firebase] Redirect auth error:', err?.message || err);
+      }
+    });
+
+  let signingInAnon = false;
+  return onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      if (!user.isAnonymous && !isVerifiedAdminUser(user)) {
+        // Never allow an unauthorized Google account to stay signed in
+        await signOut(auth).catch(() => {});
+        if (onAdminRejected) {
+          onAdminRejected('⛔ 지정된 관리자 계정만 로그인할 수 있습니다.');
+        }
+        return;
+      }
+      onUserChange(user);
+    } else if (!signingInAnon) {
+      signingInAnon = true;
+      try {
+        const cred = await signInAnonymously(auth);
+        onUserChange(cred.user);
+      } catch (err) {
+        console.warn('[KOR Firebase] Anonymous sign-in fallback:', err?.message || err);
+        onUserChange(null);
+      } finally {
+        signingInAnon = false;
+      }
+    }
+  });
+}
+
 export function ensureAnonymousAuth() {
   return new Promise((resolve) => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -68,6 +129,52 @@ export function ensureAnonymousAuth() {
       }
     });
   });
+}
+
+/**
+ * Admin-Only Google Sign-In (verifies exact ADMIN_EMAIL; immediately boots unauthorized accounts)
+ */
+export async function signInAsAdminWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    if (!isVerifiedAdminUser(cred.user)) {
+      await signOut(auth).catch(() => {});
+      await signInAnonymously(auth).catch(() => {});
+      throw new Error('⛔ 관리자 권한이 없는 Google 계정입니다.');
+    }
+    return cred.user;
+  } catch (err) {
+    if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+      throw new Error('로그인이 취소되었습니다.');
+    }
+    if (err?.code === 'auth/unauthorized-domain') {
+      throw new Error('Firebase 콘솔의 승인된 도메인(Authorized domains)에 현재 주소를 추가해 주세요.');
+    }
+    if (err?.code === 'auth/operation-not-allowed') {
+      throw new Error('Firebase 콘솔 → Authentication에서 Google 로그인을 활성화해 주세요.');
+    }
+    throw err;
+  }
+}
+
+/**
+ * Sign out from Admin Google account and seamlessly return to Anonymous player session
+ */
+export async function signOutAdminToGuest() {
+  await signOut(auth).catch(() => {});
+  try {
+    const cred = await signInAnonymously(auth);
+    return cred.user;
+  } catch {
+    return null;
+  }
 }
 
 /**
