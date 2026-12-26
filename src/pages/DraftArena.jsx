@@ -28,6 +28,7 @@ import PhotoCard from '../components/PhotoCard';
 import DraftBoardModal from '../components/DraftBoardModal';
 import {
   DRAFT_MODES,
+  SOLO_FINALE_PASS_CAP,
   assignTeamPositions,
   buildDraftSchedule,
   canTeamDraftIdol,
@@ -36,8 +37,10 @@ import {
   computeAiBidTarget,
   computeTeamStats,
   computeTeamSynergies,
+  generateMysteryIdolClues,
   getAgencyTierConfig,
   getAiDifficultyConfig,
+  getAuctionPassLimit,
   getMaxAllowedBid,
   shuffleArray
 } from '../utils/draftLogic';
@@ -67,6 +70,8 @@ export default function DraftArena({
 
   const isAuction = settings.draftMode === 'auction';
   const isBlindAuction = isAuction && Boolean(settings.blindAuction);
+  const isMysteryAuction = isAuction && Boolean(settings.mysteryIdolAuction);
+  const maxPassLimit = getAuctionPassLimit(settings.rounds);
   const totalSlots = teams.length * settings.rounds;
 
   // Local UI state
@@ -81,6 +86,7 @@ export default function DraftArena({
   const [sortBy, setSortBy] = useState('ovr');
   const [selectedCandidateId, setSelectedCandidateId] = useState(null);
   const [flashBanner, setFlashBanner] = useState(null);
+  const [mysteryReveal, setMysteryReveal] = useState(null); // Dramatic Unmask Reveal overlay after Mystery Auction sale!
   const [chatInput, setChatInput] = useState('');
   const [timeLeft, setTimeLeft] = useState(settings.pickTimer || 0);
 
@@ -399,6 +405,40 @@ export default function DraftArena({
   const aiDiffCfg = getAiDifficultyConfig(settings.aiDifficulty);
   const aiDifficulty = aiDiffCfg.id;
 
+  // Anti-Pass-Abuse & Solo Finale state computation
+  const activeAuctionTeams = useMemo(
+    () =>
+      teams.filter(
+        (t) =>
+          !t.debutFailed &&
+          (t.roster?.length || 0) < settings.rounds &&
+          (t.budget || 0) >= 10
+      ),
+    [teams, settings.rounds]
+  );
+
+  // When only 1 team still has open slots while all other clubs finished drafting!
+  const soloRemainingTeam =
+    isAuction && activeAuctionTeams.length === 1 && teams.length > 1
+      ? activeAuctionTeams[0]
+      : null;
+
+  const getTeamRemainingPasses = (teamId) => {
+    const usedPersonal = auction?.passUsedMap?.[teamId] || 0;
+    const personalLeft = Math.max(0, maxPassLimit - usedPersonal);
+    if (soloRemainingTeam?.id === teamId) {
+      const soloUsed = auction?.soloPassesUsed || 0;
+      const soloCapLeft = Math.max(0, SOLO_FINALE_PASS_CAP - soloUsed);
+      return Math.min(personalLeft, soloCapLeft);
+    }
+    return personalLeft;
+  };
+
+  const myRemainingPasses = myTeam ? getTeamRemainingPasses(myTeam.id) : 0;
+  const isMySoloFinale = Boolean(soloRemainingTeam && myTeam && soloRemainingTeam.id === myTeam.id);
+  const myPassCap = isMySoloFinale ? SOLO_FINALE_PASS_CAP : maxPassLimit;
+  const myTrustPct = Math.max(0, Math.min(100, Math.round((myRemainingPasses / Math.max(1, myPassCap)) * 100)));
+
   // Manual "Proceed AI Pick Now" action (user finished browsing during AI turn!)
   const handleProceedAiTurnNow = () => {
     if (isAiStandardTurn && activeTeam) {
@@ -447,7 +487,8 @@ export default function DraftArena({
           difficulty: aiDifficulty,
           allTeams: teams,
           availableIdols,
-          isBlind: true
+          isBlind: true,
+          isMystery: isMysteryAuction
         });
         const participateRate =
           aiDifficulty === 'hard'
@@ -479,11 +520,15 @@ export default function DraftArena({
       nominationCount: (auction?.nominationCount || 0) + 1
     };
 
-    const msg = isBlindAuction
-      ? `🕵️ [비밀 입찰 개시] ${idol.group} ${idol.name} — 모든 구단이 비공개 금액을 제출하세요!`
-      : isDirectNom
-        ? `📢 ${nominatorTeam.name} 호명: ${idol.group} ${idol.name} (시작가 10P 입찰 개시!)`
-        : `🎲 랜덤 매물 등장: ${idol.group} ${idol.name} (시작가 10P)`;
+    const msg = isMysteryAuction
+      ? isBlindAuction
+        ? `❓🕵️ [미스터리 비밀 입찰 #${(auction?.nominationCount || 0) + 1}] 정체 불명의 아이돌 등장! 3가지 단서만 보고 비공개 입찰하세요!`
+        : `❓ [미스터리 매물 #${(auction?.nominationCount || 0) + 1}] 정체 불명의 아이돌 등장! 3가지 단서를 보고 추리 입찰하세요! (시작가 10P)`
+      : isBlindAuction
+        ? `🕵️ [비밀 입찰 개시] ${idol.group} ${idol.name} — 모든 구단이 비공개 금액을 제출하세요!`
+        : isDirectNom
+          ? `📢 ${nominatorTeam.name} 호명: ${idol.group} ${idol.name} (시작가 10P 입찰 개시!)`
+          : `🎲 랜덤 매물 등장: ${idol.group} ${idol.name} (시작가 10P)`;
 
     sound.playBid();
     setSelectedCandidateId(null);
@@ -500,7 +545,7 @@ export default function DraftArena({
     if (!auction?.currentIdolId || !team || isBlindAuction) return;
     if ((team.roster?.length || 0) >= settings.rounds) return;
     const idol = IDOL_MAP[auction.currentIdolId];
-    if (!canTeamDraftIdol(team, idol, settings.maxSameGroup)) return;
+    if (!isMysteryAuction && !canTeamDraftIdol(team, idol, settings.maxSameGroup)) return;
 
     const nextBid = auction.highestBidderId ? auction.currentBid + increment : increment;
     const maxAllowed = getMaxAllowedBid(team, settings.rounds);
@@ -538,7 +583,7 @@ export default function DraftArena({
     const idol = IDOL_MAP[auction.currentIdolId];
     const maxAllowed = getMaxAllowedBid(team, settings.rounds);
     const cleanAmt =
-      amount <= 0 || !canTeamDraftIdol(team, idol, settings.maxSameGroup)
+      amount <= 0 || (!isMysteryAuction && !canTeamDraftIdol(team, idol, settings.maxSameGroup))
         ? 0
         : Math.max(10, Math.min(maxAllowed, Math.round(amount / 10) * 10));
 
@@ -549,9 +594,10 @@ export default function DraftArena({
     const eligibleIds = teams
       .filter(
         (t) =>
+          !t.debutFailed &&
           (t.roster?.length || 0) < settings.rounds &&
           getMaxAllowedBid(t, settings.rounds) >= 10 &&
-          canTeamDraftIdol(t, idol, settings.maxSameGroup)
+          (isMysteryAuction || canTeamDraftIdol(t, idol, settings.maxSameGroup))
       )
       .map((t) => t.id);
 
@@ -570,7 +616,11 @@ export default function DraftArena({
     }
   };
 
-  const revealAndSettleBlindAuction = (sealedMap) => {
+  const revealAndSettleBlindAuction = (
+    sealedMap,
+    passUsedOverride = null,
+    soloPassesOverride = null
+  ) => {
     const entries = Object.entries(sealedMap || {})
       .map(([teamId, amt]) => ({ teamId, amt: Number(amt) || 0 }))
       .filter((e) => e.amt >= 10)
@@ -588,6 +638,8 @@ export default function DraftArena({
       auction: {
         ...auction,
         sealedBids: sealedMap,
+        passUsedMap: passUsedOverride ?? auction.passUsedMap ?? {},
+        soloPassesUsed: soloPassesOverride ?? auction.soloPassesUsed ?? 0,
         blindRevealed: true,
         highestBidderId: winnerEntry?.teamId || null,
         currentBid: winnerEntry?.amt || 10,
@@ -606,19 +658,74 @@ export default function DraftArena({
 
   const passAuctionLot = (team) => {
     if (!auction?.currentIdolId || !team) return;
+    if (auction.highestBidderId === team.id) return;
+
+    const remPasses = getTeamRemainingPasses(team.id);
+    if (remPasses <= 0) return; // Pass quota exhausted — cannot infinitely skip!
+
+    const nextPassUsedMap = {
+      ...(auction.passUsedMap || {}),
+      [team.id]: (auction.passUsedMap?.[team.id] || 0) + 1
+    };
+    const nextSoloPassesUsed =
+      soloRemainingTeam?.id === team.id
+        ? (auction.soloPassesUsed || 0) + 1
+        : auction.soloPassesUsed || 0;
+
+    const nextRem = Math.max(0, remPasses - 1);
+    const capForTeam = soloRemainingTeam?.id === team.id ? SOLO_FINALE_PASS_CAP : maxPassLimit;
+    const nextTrustPct = Math.round((nextRem / Math.max(1, capForTeam)) * 100);
+    const trustChatMsg = {
+      id: `trust_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      system: true,
+      text:
+        nextRem <= 0
+          ? `💔 [신뢰도 바닥!] ${team.name} 패스! 소속사에 대한 아이돌 선호도가 0%까지 하락했습니다!`
+          : `📉 [신뢰도 하락] ${team.name} 패스! 아이돌들의 소속사 선호도가 ${nextTrustPct}%로 내려갔습니다 (남은 기회 ${nextRem}회)`
+    };
+
     if (isBlindAuction) {
-      submitBlindBid(team, 0);
+      // Track pass usage alongside 0P sealed bid
+      const nextSealed = { ...(auction.sealedBids || {}), [team.id]: 0 };
+      const idol = IDOL_MAP[auction.currentIdolId];
+      const eligibleIds = teams
+        .filter(
+          (t) =>
+            !t.debutFailed &&
+            (t.roster?.length || 0) < settings.rounds &&
+            getMaxAllowedBid(t, settings.rounds) >= 10 &&
+            (isMysteryAuction || canTeamDraftIdol(t, idol, settings.maxSameGroup))
+        )
+        .map((t) => t.id);
+      const allSubmitted = eligibleIds.every((id) => nextSealed[id] !== undefined);
+      if (allSubmitted) {
+        revealAndSettleBlindAuction(nextSealed, nextPassUsedMap, nextSoloPassesUsed);
+      } else {
+        onSyncState({
+          ...gameState,
+          auction: {
+            ...auction,
+            sealedBids: nextSealed,
+            passUsedMap: nextPassUsedMap,
+            soloPassesUsed: nextSoloPassesUsed
+          },
+          chat: [...chat.slice(-50), trustChatMsg]
+        });
+      }
       return;
     }
-    if (auction.highestBidderId === team.id) return;
+
     const passed = new Set(auction.passedTeamIds || []);
     passed.add(team.id);
     onSyncState({
       ...gameState,
       auction: {
         ...auction,
-        passedTeamIds: Array.from(passed)
-      }
+        passedTeamIds: Array.from(passed),
+        passUsedMap: nextPassUsedMap,
+        soloPassesUsed: nextSoloPassesUsed
+      },
+      chat: [...chat.slice(-50), trustChatMsg]
     });
   };
 
@@ -630,6 +737,9 @@ export default function DraftArena({
     let nextTeams = teams;
     let nextPicks = picks;
     let logMsg = '';
+    const nextPassUsedMap = { ...(auction.passUsedMap || {}) };
+    let nextSoloPassesUsed = auction.soloPassesUsed || 0;
+    let nextUnsoldCount = auction.unsoldCount || 0;
 
     if (winner && idol) {
       const price = auction.currentBid || 10;
@@ -653,28 +763,114 @@ export default function DraftArena({
           timestamp: Date.now()
         }
       ];
-      logMsg = `🎉 낙찰! ${winner.name} → ${idol.group} ${idol.name} (${price}P)`;
+      logMsg = isMysteryAuction
+        ? `🎭 정체 공개!! ${winner.name} (${price}P 낙찰) → ${idol.group} ${idol.name} (OVR ${idol.ovr})!`
+        : `🎉 낙찰! ${winner.name} → ${idol.group} ${idol.name} (${price}P)`;
       sound.playSold();
+
+      // Trigger dramatic Mystery Unmask Reveal card!
+      if (isMysteryAuction) {
+        const reaction =
+          idol.ovr >= 91 && price <= 220
+            ? '💎 초대박 꿀매물!!'
+            : idol.ovr >= 90
+              ? '🔥 S급 에이스 적중!!'
+              : price >= 250 && idol.ovr <= 85
+                ? '😅 과소비 주의?!'
+                : '✨ 미스터리 영입 완료!';
+        setMysteryReveal({
+          key: Date.now(),
+          idol,
+          team: winner,
+          price,
+          reaction
+        });
+        setTimeout(() => setMysteryReveal(null), 2800);
+      }
     } else {
-      logMsg = `⏭️ 유찰: ${idol?.name || '후보'} 입찰 없음 (다음 매물로 이동)`;
+      nextUnsoldCount += 1;
+      // Anti-pass-abuse: if a solo remaining team let a lot expire without bidding (or exceeded solo cap), mark DEBUT FAILED!
+      if (soloRemainingTeam) {
+        const alreadyPassedThisLot = (auction.passedTeamIds || []).includes(soloRemainingTeam.id);
+        if (!alreadyPassedThisLot) {
+          nextPassUsedMap[soloRemainingTeam.id] = (nextPassUsedMap[soloRemainingTeam.id] || 0) + 1;
+          nextSoloPassesUsed += 1;
+        }
+        const remainingPersonal = maxPassLimit - (nextPassUsedMap[soloRemainingTeam.id] || 0);
+        const remainingSolo = SOLO_FINALE_PASS_CAP - nextSoloPassesUsed;
+        const exhausted = remainingPersonal < 0 || remainingSolo < 0 || (!alreadyPassedThisLot && (remainingPersonal <= 0 || remainingSolo <= 0));
+
+        if (exhausted) {
+          nextTeams = teams.map((t) =>
+            t.id === soloRemainingTeam.id
+              ? {
+                  ...t,
+                  debutFailed: true,
+                  failReason:
+                    '잦은 패스로 소속사에 대한 아이돌들의 신뢰·선호도가 바닥나 보이콧으로 데뷔가 무산되었습니다!'
+                }
+              : t
+          );
+          logMsg = `💔 [소속사 신뢰도 붕괴 · 데뷔 무산!] ${soloRemainingTeam.name} 구단에 대한 아이돌 선호도가 바닥나 최종 데뷔에 실패했습니다!`;
+          sound.playUndo();
+        } else {
+          const leftCnt = Math.max(0, Math.min(remainingPersonal, remainingSolo));
+          logMsg = isMysteryAuction
+            ? `📉 유찰: 미스터리 매물 입찰 없음 · 소속사 신뢰도 하락 (단독 남은 기회 ${leftCnt}회)`
+            : `📉 유찰: ${idol?.name || '후보'} 입찰 없음 · 소속사 신뢰도 하락 (단독 남은 기회 ${leftCnt}회)`;
+        }
+      } else {
+        logMsg = isMysteryAuction
+          ? `⏭️ 유찰: 미스터리 매물 입찰 없음 (다음 매물로 이동)`
+          : `⏭️ 유찰: ${idol?.name || '후보'} 입찰 없음 (다음 매물로 이동)`;
+      }
+    }
+
+    // Global unsold safety cap (prevents infinite stalled rooms)
+    const maxGlobalUnsold = Math.max(6, teams.length * 2 + 2);
+    if (nextUnsoldCount >= maxGlobalUnsold) {
+      nextTeams = nextTeams.map((t) =>
+        (t.roster?.length || 0) < settings.rounds
+          ? {
+              ...t,
+              debutFailed: true,
+              failReason: '연속 유찰 마감으로 최종 데뷔 라인업 결성 실패!'
+            }
+          : t
+      );
     }
 
     const orderIds = orderedTeams.map((t) => t.id);
     const currentNomIdx = orderIds.indexOf(auction.nominatorTeamId);
     const nextNom = findNextEligibleNominator(
-      nextTeams,
+      nextTeams.filter((t) => !t.debutFailed),
       orderIds,
       currentNomIdx >= 0 ? currentNomIdx : 0
     );
 
     const allFull =
-      nextTeams.every((t) => (t.roster?.length || 0) >= settings.rounds || (t.budget || 0) < 10) ||
+      nextTeams.every(
+        (t) => t.debutFailed || (t.roster?.length || 0) >= settings.rounds || (t.budget || 0) < 10
+      ) ||
       nextPicks.length >= totalSlots ||
       !nextNom;
 
+    // If auction ends while any team still ran out of budget (<10P) before completing roster, flag them cleanly
+    const finalizedTeams = allFull
+      ? nextTeams.map((t) =>
+          !t.debutFailed && (t.roster?.length || 0) < settings.rounds
+            ? {
+                ...t,
+                debutFailed: true,
+                failReason: '예산 또는 기회 부족으로 최종 데뷔 라인업을 채우지 못했습니다.'
+              }
+            : t
+        )
+      : nextTeams;
+
     const nextState = {
       ...gameState,
-      teams: nextTeams,
+      teams: finalizedTeams,
       picks: nextPicks,
       stage: allFull ? 'finished' : 'drafting',
       auction: allFull
@@ -684,6 +880,9 @@ export default function DraftArena({
             currentBid: 10,
             highestBidderId: null,
             passedTeamIds: [],
+            passUsedMap: nextPassUsedMap,
+            soloPassesUsed: nextSoloPassesUsed,
+            unsoldCount: nextUnsoldCount,
             bidHistory: [],
             sealedBids: {},
             blindRevealed: false,
@@ -828,8 +1027,9 @@ export default function DraftArena({
     const lotIdol = IDOL_MAP[auction.currentIdolId];
     const eligibleTeams = teams.filter(
       (t) =>
+        !t.debutFailed &&
         (t.roster?.length || 0) < settings.rounds &&
-        canTeamDraftIdol(t, lotIdol, settings.maxSameGroup) &&
+        (isMysteryAuction || canTeamDraftIdol(t, lotIdol, settings.maxSameGroup)) &&
         getMaxAllowedBid(t, settings.rounds) >=
           (auction.highestBidderId ? auction.currentBid + 10 : 10)
     );
@@ -839,7 +1039,8 @@ export default function DraftArena({
       (t) => t.id !== auction.highestBidderId && !passedSet.has(t.id)
     );
 
-    if (auction.highestBidderId && activeContenders.length === 0) {
+    // If everyone passed (no highest bidder & 0 contenders left) -> settle unsold immediately!
+    if (activeContenders.length === 0 && (auction.highestBidderId || passedSet.size >= eligibleTeams.length)) {
       const fastSettle = setTimeout(() => settleAuctionLot(), 450);
       return () => clearTimeout(fastSettle);
     }
@@ -849,7 +1050,7 @@ export default function DraftArena({
       const minBidCountdown = aiDifficulty === 'hard' ? 1 : 2;
       if (aiContenders.length > 0 && auction.countdown >= minBidCountdown) {
         const nextReq = auction.highestBidderId ? auction.currentBid + 10 : 10;
-        // Evaluate every AI contender's difficulty-scaled valuation
+        // Evaluate every AI contender's difficulty-scaled valuation (uses fuzzy estimate in Mystery mode!)
         const evaluated = aiContenders.map((aiTeam) => ({
           aiTeam,
           target: computeAiBidTarget(lotIdol, aiTeam, settings.rounds, {
@@ -858,7 +1059,8 @@ export default function DraftArena({
             availableIdols,
             currentBid: auction.currentBid || 10,
             highestBidderId: auction.highestBidderId,
-            isBlind: false
+            isBlind: false,
+            isMystery: isMysteryAuction
           })
         }));
 
@@ -1104,8 +1306,43 @@ export default function DraftArena({
 
   return (
     <div className="mx-auto max-w-[1520px] px-2.5 py-2.5 sm:px-5 sm:py-4">
+      {/* Mystery Idol Unmask Reveal Overlay! */}
+      {mysteryReveal && (
+        <div
+          key={mysteryReveal.key}
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-sm"
+        >
+          <div className="animate-pick-flash w-full max-w-sm overflow-hidden rounded-3xl border-2 border-fuchsia-400 bg-[#10152b]/95 p-4 text-center shadow-[0_0_60px_rgba(232,121,249,0.55)]">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-400/60 bg-fuchsia-500/20 px-3 py-0.5 text-[11px] font-black text-fuchsia-200">
+              <span>🎭 MYSTERY UNMASK · 정체 공개!</span>
+            </div>
+            <div className="mt-3">
+              <PhotoCard
+                idol={mysteryReveal.idol}
+                liveMaster={liveMaster}
+                priceTag={mysteryReveal.price}
+                posterMode
+              />
+            </div>
+            <div className="mt-3 flex items-center justify-center gap-2">
+              <AgencyLogo agency={mysteryReveal.team.agency} size={28} />
+              <div className="text-left">
+                <div className="text-sm font-black text-white">
+                  {mysteryReveal.team.name} ·{' '}
+                  <span className="text-amber-300">{mysteryReveal.price}P 낙찰</span>
+                </div>
+                <div className="text-xs font-extrabold text-cyan-300">
+                  {mysteryReveal.idol.group} {mysteryReveal.idol.name} (OVR {mysteryReveal.idol.ovr}) ·{' '}
+                  <span className="text-pink-300">{mysteryReveal.reaction}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Pick Flash Overlay */}
-      {flashBanner && (
+      {flashBanner && !mysteryReveal && (
         <div
           key={flashBanner.key}
           className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-3 sm:top-20 sm:px-4"
@@ -1136,7 +1373,7 @@ export default function DraftArena({
             <span className="shrink-0 whitespace-nowrap rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-black text-cyan-300 sm:px-2.5 sm:py-1 sm:text-xs">
               {modeInfo.short}
               {isAuction
-                ? `${settings.auctionSubMode === 'nomination' ? '·호명' : '·랜덤'}${
+                ? `${isMysteryAuction ? '·❓미스터리' : settings.auctionSubMode === 'nomination' ? '·호명' : '·랜덤'}${
                     isBlindAuction ? '·비밀' : ''
                   }`
                 : ''}
@@ -1196,7 +1433,9 @@ export default function DraftArena({
                     <span className="truncate font-black text-white sm:hidden">
                       {isAuction
                         ? lotIdol
-                          ? `${lotIdol.name} 경매`
+                          ? isMysteryAuction
+                            ? '❓ 미스터리 경매'
+                            : `${lotIdol.name} 경매`
                           : isMyNominationTurn
                             ? '📢 내 호명!'
                             : `🤖 ${activeTeam?.name}`
@@ -1208,9 +1447,11 @@ export default function DraftArena({
                   <div className="hidden truncate text-xs font-black text-white sm:block sm:text-sm">
                     {isAuction
                       ? lotIdol
-                        ? isBlindAuction
-                          ? `🕵️ 비밀 입찰: ${lotIdol.group} ${lotIdol.name}`
-                          : `🔨 경매 중: ${lotIdol.group} ${lotIdol.name}`
+                        ? isMysteryAuction
+                          ? `❓ 미스터리 경매 진행 중: 정체 비공개 매물 #${auction.nominationCount || 1}`
+                          : isBlindAuction
+                            ? `🕵️ 비밀 입찰: ${lotIdol.group} ${lotIdol.name}`
+                            : `🔨 경매 중: ${lotIdol.group} ${lotIdol.name}`
                         : isMyNominationTurn
                           ? `📢 내 차례! 경매 멤버를 호명하세요 (10P~)`
                           : `🤖 ${activeTeam?.name || ''} 호명 고민 중...`
@@ -1317,102 +1558,207 @@ export default function DraftArena({
             mobileTab !== 'pool' ? 'hidden lg:block' : 'block'
           }`}
         >
-          {/* LIVE AUCTION STAGE PANEL — Fits 100% INSIDE ONE MOBILE SCREEN with side-by-side photo+bid! */}
+          {/* LIVE AUCTION STAGE PANEL — Fits 100% INSIDE ONE MOBILE SCREEN with Mystery Clues & Solo Pass Limit! */}
           {stage === 'drafting' && isAuction && (
-            <div className="rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-[#1b233d] via-[#13192b] to-[#261832] p-2.5 shadow-[0_0_32px_rgba(251,191,36,0.2)] sm:min-h-[350px] sm:p-6">
+            <div
+              className={`rounded-2xl border-2 p-2.5 sm:min-h-[350px] sm:p-6 ${
+                isMysteryAuction
+                  ? 'border-fuchsia-400/80 bg-gradient-to-br from-[#1f1338] via-[#13172d] to-[#291233] shadow-[0_0_34px_rgba(232,121,249,0.22)]'
+                  : 'border-amber-400/75 bg-gradient-to-br from-[#1b233d] via-[#13192b] to-[#261832] shadow-[0_0_32px_rgba(251,191,36,0.2)]'
+              }`}
+            >
+              {/* 🚨 SOLO FINALE AGENCY TRUST CRISIS WARNING BANNER */}
+              {isMySoloFinale && (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border-2 border-rose-400 bg-rose-500/20 px-3 py-2 text-[11px] font-black text-rose-100 shadow animate-pulse sm:mb-3 sm:text-xs">
+                  <span>
+                    🚨 소속사 신뢰도 위기! 타 구단 모두 결성 완료 — 남은{' '}
+                    <strong className="text-amber-300">{myRemainingPasses}회</strong> 안에 영입하지
+                    못하면 아이돌 보이콧으로 <strong className="text-white underline">데뷔 무산!</strong>
+                  </span>
+                  <span className="rounded bg-rose-500/40 px-1.5 py-0.5 text-[10px]">
+                    남은 자리 {Math.max(0, settings.rounds - (myTeam?.roster?.length || 0))}명
+                  </span>
+                </div>
+              )}
+
               {!lotIdol ? (
                 <div className="flex min-h-[115px] flex-col items-center justify-center gap-1.5 text-center sm:min-h-[300px] sm:gap-3">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-300 sm:h-14 sm:w-14 sm:rounded-2xl">
                     <Gavel className="h-4 w-4 animate-bounce sm:h-7 sm:w-7" />
                   </div>
                   <div className="text-xs font-black text-white sm:text-lg">
-                    {isMyNominationTurn
-                      ? '📢 내 호명 차례! 아래 후보에서 경매 멤버를 선택하세요'
-                      : settings.auctionSubMode === 'random'
-                        ? '🎲 다음 랜덤 매물을 무대로 입장시키는 중...'
-                        : `🤖 ${activeTeam?.name || ''} 구단이 다음 매물을 고르는 중...`}
+                    {isMysteryAuction
+                      ? '❓ 다음 미스터리 아이돌과 3가지 단서를 준비 중...'
+                      : isMyNominationTurn
+                        ? '📢 내 호명 차례! 아래 후보에서 경매 멤버를 선택하세요'
+                        : settings.auctionSubMode === 'random'
+                          ? '🎲 다음 랜덤 매물을 무대로 입장시키는 중...'
+                          : `🤖 ${activeTeam?.name || ''} 구단이 다음 매물을 고르는 중...`}
                   </div>
                   <p className="hidden text-xs font-semibold text-slate-400 sm:block">
-                    경매가 시작되면 이 대형 스테이지에서 실시간 입찰과 구단별 최대 입찰 가능액이 표시됩니다.
+                    {isMysteryAuction
+                      ? '사진·이름·그룹이 가려진 채 실제 정보 기반 단서 3개만 공개됩니다. 낙찰 순간 정체가 드러납니다!'
+                      : '경매가 시작되면 이 대형 스테이지에서 실시간 입찰과 구단별 최대 입찰 가능액이 표시됩니다.'}
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 items-start gap-2.5 sm:gap-6 xl:grid-cols-12">
-                  {/* MOBILE COMPACT TOP ROW (Photo Left + Name/Bid/Timer Right!) & DESKTOP LEFT COL */}
+                  {/* MOBILE COMPACT TOP ROW & DESKTOP LEFT COL (Normal PhotoCard OR Mystery Clue Card!) */}
                   <div className="grid grid-cols-12 items-center gap-2 sm:block sm:space-y-2 xl:col-span-5">
-                    <div className="col-span-6 sm:col-span-12">
-                      <PhotoCard
-                        idol={lotIdol}
-                        liveMaster={liveMaster}
-                        onInspect={onInspect}
-                        compact
-                        priceTag={
-                          isBlindAuction && !auction.blindRevealed ? '???' : auction.currentBid
-                        }
-                      />
-                    </div>
+                    {isMysteryAuction ? (
+                      <>
+                        {/* MYSTERY SILHOUETTE & 3 REAL-FACT FUZZY CLUES CARD */}
+                        <div className="col-span-12 overflow-hidden rounded-2xl border-2 border-fuchsia-400/65 bg-gradient-to-br from-[#160f2d] via-[#1d1438] to-[#0e1529] p-3 shadow-xl sm:p-4">
+                          <div className="flex items-center justify-between gap-2 border-b border-fuchsia-400/25 pb-2">
+                            <div className="flex items-center gap-2">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-fuchsia-400/60 bg-fuchsia-500/20 text-xl font-black text-fuchsia-200 shadow-inner sm:h-12 sm:w-12 sm:text-2xl">
+                                ?
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-black tracking-wider text-fuchsia-300">
+                                  ❓ MYSTERY IDOL #{auction.nominationCount || 1}
+                                </div>
+                                <div className="text-sm font-black text-white sm:text-base">
+                                  정체 비공개 <span className="text-xs text-amber-300">OVR ??</span>
+                                </div>
+                              </div>
+                            </div>
 
-                    {/* Mobile-only compact Name + Timer + Current Bid right beside the photo! */}
-                    <div className="col-span-6 flex flex-col justify-between gap-1.5 sm:hidden">
-                      <div className="flex items-start justify-between gap-1">
-                        <div className="min-w-0">
-                          <div className="truncate text-[10px] font-black text-amber-300">
-                            {isBlindAuction ? '🕵️ 비밀 입찰' : '🔨 실시간 경매'}
-                          </div>
-                          <div className="truncate text-sm font-black text-white">
-                            {lotIdol.name}{' '}
-                            <span className="text-[11px] text-cyan-300">{lotIdol.ovr}</span>
-                          </div>
-                          <div className="truncate text-[10px] font-bold text-slate-400">
-                            {lotIdol.group}
-                          </div>
-                        </div>
-                        <div
-                          className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border-2 font-black ${
-                            auction.countdown <= 3
-                              ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
-                              : 'border-amber-400 bg-amber-500/15 text-amber-300'
-                          }`}
-                        >
-                          <span className="text-base leading-none">{auction.countdown}</span>
-                          <span className="text-[8px]">SEC</span>
-                        </div>
-                      </div>
-
-                      {!isBlindAuction && (
-                        <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950/80 px-2 py-1.5">
-                          <div>
-                            <div className="text-[9px] font-bold text-slate-400">최고가</div>
-                            <div className="font-mono text-lg font-black leading-none text-amber-300">
-                              {auction.currentBid}P
+                            {/* Mobile countdown + current bid inline on mystery card */}
+                            <div className="flex items-center gap-1.5 sm:hidden">
+                              {!isBlindAuction && (
+                                <div className="rounded-lg border border-amber-400/40 bg-black/50 px-2 py-1 text-right">
+                                  <div className="text-[8.5px] font-bold text-slate-400">최고가</div>
+                                  <div className="font-mono text-sm font-black leading-none text-amber-300">
+                                    {auction.currentBid}P
+                                  </div>
+                                </div>
+                              )}
+                              <div
+                                className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border-2 font-black ${
+                                  auction.countdown <= 3
+                                    ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
+                                    : 'border-fuchsia-400 bg-fuchsia-500/15 text-fuchsia-200'
+                                }`}
+                              >
+                                <span className="text-base leading-none">{auction.countdown}</span>
+                                <span className="text-[8px]">SEC</span>
+                              </div>
                             </div>
                           </div>
-                          <div className="min-w-0 text-right">
-                            <div className="text-[9px] font-bold text-slate-400">최고 입찰</div>
-                            <div className="truncate text-[10px] font-black text-white">
-                              {highestBidderTeam ? highestBidderTeam.name : '대기'}
+
+                          {/* 3 Real-Fact Fuzzy Clues ("얜가? 아닌가?" level cap!) */}
+                          <div className="mt-2.5 space-y-1.5">
+                            {generateMysteryIdolClues(lotIdol).map((clue, ci) => (
+                              <div
+                                key={ci}
+                                className="rounded-xl border border-white/10 bg-black/35 px-2.5 py-1.5 sm:px-3 sm:py-2"
+                              >
+                                <div className="text-[9.5px] font-black text-fuchsia-300">
+                                  {clue.icon} {clue.tag}
+                                </div>
+                                <div className="mt-0.5 break-keep text-[11px] font-black text-white sm:text-xs">
+                                  {clue.text}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Hidden 5-Stat Strip (? ?) */}
+                        <div className="col-span-12 grid grid-cols-5 gap-1 sm:gap-1.5">
+                          {STAT_META.map((s) => (
+                            <div
+                              key={s.key}
+                              className="rounded-lg border border-fuchsia-500/30 bg-slate-950/75 py-0.5 text-center sm:rounded-xl sm:py-1.5"
+                            >
+                              <div className="text-[8.5px] font-bold text-slate-400 sm:text-[10px]">
+                                {s.label}
+                              </div>
+                              <div className="text-[11px] font-black text-fuchsia-300 sm:text-sm">
+                                ??
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="col-span-6 sm:col-span-12">
+                          <PhotoCard
+                            idol={lotIdol}
+                            liveMaster={liveMaster}
+                            onInspect={onInspect}
+                            compact
+                            priceTag={
+                              isBlindAuction && !auction.blindRevealed ? '???' : auction.currentBid
+                            }
+                          />
+                        </div>
+
+                        {/* Mobile-only compact Name + Timer + Current Bid right beside the photo! */}
+                        <div className="col-span-6 flex flex-col justify-between gap-1.5 sm:hidden">
+                          <div className="flex items-start justify-between gap-1">
+                            <div className="min-w-0">
+                              <div className="truncate text-[10px] font-black text-amber-300">
+                                {isBlindAuction ? '🕵️ 비밀 입찰' : '🔨 실시간 경매'}
+                              </div>
+                              <div className="truncate text-sm font-black text-white">
+                                {lotIdol.name}{' '}
+                                <span className="text-[11px] text-cyan-300">{lotIdol.ovr}</span>
+                              </div>
+                              <div className="truncate text-[10px] font-bold text-slate-400">
+                                {lotIdol.group}
+                              </div>
+                            </div>
+                            <div
+                              className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border-2 font-black ${
+                                auction.countdown <= 3
+                                  ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
+                                  : 'border-amber-400 bg-amber-500/15 text-amber-300'
+                              }`}
+                            >
+                              <span className="text-base leading-none">{auction.countdown}</span>
+                              <span className="text-[8px]">SEC</span>
                             </div>
                           </div>
-                        </div>
-                      )}
-                    </div>
 
-                    {/* 5-Stat Strip (Full 12 cols on mobile below photo+bid row) */}
-                    <div className="col-span-12 grid grid-cols-5 gap-1 sm:gap-1.5">
-                      {STAT_META.map((s) => (
-                        <div
-                          key={s.key}
-                          className="rounded-lg border border-slate-700/80 bg-slate-950/75 py-0.5 text-center sm:rounded-xl sm:py-1.5"
-                        >
-                          <div className="text-[8.5px] font-bold text-slate-400 sm:text-[10px]">
-                            {s.label}
-                          </div>
-                          <div className="text-[11px] font-black sm:text-sm" style={{ color: s.color }}>
-                            {lotIdol.stats[s.key]}
-                          </div>
+                          {!isBlindAuction && (
+                            <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950/80 px-2 py-1.5">
+                              <div>
+                                <div className="text-[9px] font-bold text-slate-400">최고가</div>
+                                <div className="font-mono text-lg font-black leading-none text-amber-300">
+                                  {auction.currentBid}P
+                                </div>
+                              </div>
+                              <div className="min-w-0 text-right">
+                                <div className="text-[9px] font-bold text-slate-400">최고 입찰</div>
+                                <div className="truncate text-[10px] font-black text-white">
+                                  {highestBidderTeam ? highestBidderTeam.name : '대기'}
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      ))}
-                    </div>
+
+                        {/* 5-Stat Strip (Full 12 cols on mobile below photo+bid row) */}
+                        <div className="col-span-12 grid grid-cols-5 gap-1 sm:gap-1.5">
+                          {STAT_META.map((s) => (
+                            <div
+                              key={s.key}
+                              className="rounded-lg border border-slate-700/80 bg-slate-950/75 py-0.5 text-center sm:rounded-xl sm:py-1.5"
+                            >
+                              <div className="text-[8.5px] font-bold text-slate-400 sm:text-[10px]">
+                                {s.label}
+                              </div>
+                              <div className="text-[11px] font-black sm:text-sm" style={{ color: s.color }}>
+                                {lotIdol.stats[s.key]}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Bidding Area (Open OR Blind) */}
@@ -1427,16 +1773,31 @@ export default function DraftArena({
                             <Gavel className="h-4 w-4" />
                           )}
                           <span>
-                            {isBlindAuction
-                              ? '🕵️ BLIND SEALED AUCTION · 비밀 입찰'
-                              : 'LIVE POINT AUCTION · 현재 매물'}
+                            {isMysteryAuction
+                              ? isBlindAuction
+                                ? '❓🕵️ MYSTERY BLIND AUCTION'
+                                : '❓ MYSTERY IDOL AUCTION · 정체 비공개'
+                              : isBlindAuction
+                                ? '🕵️ BLIND SEALED AUCTION · 비밀 입찰'
+                                : 'LIVE POINT AUCTION · 현재 매물'}
                           </span>
                         </div>
                         <h3 className="mt-1 text-2xl font-black text-white">
-                          {lotIdol.group} {lotIdol.name}{' '}
-                          <span className="text-base font-extrabold text-cyan-300">
-                            OVR {lotIdol.ovr}
-                          </span>
+                          {isMysteryAuction ? (
+                            <>
+                              미스터리 아이돌 #{auction.nominationCount || 1}{' '}
+                              <span className="text-base font-extrabold text-fuchsia-300">
+                                OVR ??
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {lotIdol.group} {lotIdol.name}{' '}
+                              <span className="text-base font-extrabold text-cyan-300">
+                                OVR {lotIdol.ovr}
+                              </span>
+                            </>
+                          )}
                         </h3>
                       </div>
 
@@ -1525,10 +1886,13 @@ export default function DraftArena({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => submitBlindBid(myTeam, 0)}
-                                        className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-xs font-extrabold text-slate-300 hover:border-rose-400"
+                                        disabled={myRemainingPasses <= 0}
+                                        onClick={() => passAuctionLot(myTeam)}
+                                        className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-xs font-extrabold text-slate-300 hover:border-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                                       >
-                                        패스 (0P)
+                                        {myRemainingPasses <= 0
+                                          ? '💔 신뢰도 바닥 (패스 불가)'
+                                          : `패스 · 신뢰도↓ (${myTrustPct}%)`}
                                       </button>
                                     </div>
                                   </>
@@ -1598,20 +1962,30 @@ export default function DraftArena({
                         {myTeam && (() => {
                           const myMax = getMaxAllowedBid(myTeam, settings.rounds);
                           const myFull = (myTeam.roster?.length || 0) >= settings.rounds;
-                          const myGroupBlocked = !canTeamDraftIdol(
-                            myTeam,
-                            lotIdol,
-                            settings.maxSameGroup
-                          );
+                          const myGroupBlocked =
+                            !isMysteryAuction &&
+                            !canTeamDraftIdol(myTeam, lotIdol, settings.maxSameGroup);
                           const isLeading = auction.highestBidderId === myTeam.id;
                           const hasPassed = (auction.passedTeamIds || []).includes(myTeam.id);
 
                           return (
                             <div className="space-y-2.5">
-                              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                              <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-slate-300">
                                 <span>
                                   내 잔여: <strong className="text-cyan-300">{myTeam.budget}P</strong>{' '}
-                                  (최대 입찰 {myMax}P)
+                                  (최대 {myMax}P)
+                                </span>
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-black ${
+                                    myTrustPct <= 25
+                                      ? 'bg-rose-500/25 text-rose-200 animate-pulse'
+                                      : myTrustPct <= 50
+                                        ? 'bg-amber-500/20 text-amber-200'
+                                        : 'bg-pink-500/15 text-pink-200'
+                                  }`}
+                                  title="패스가 누적될수록 소속사에 대한 아이돌들의 신뢰·선호도가 하락합니다!"
+                                >
+                                  {myTrustPct <= 0 ? '💔' : '💖'} 소속사 신뢰도 {myTrustPct}% (기회 {myRemainingPasses})
                                 </span>
                                 {isLeading && (
                                   <span className="font-black text-emerald-400">● 최고 입찰 중</span>
@@ -1650,12 +2024,24 @@ export default function DraftArena({
                               </div>
                               <button
                                 type="button"
-                                disabled={isLeading || hasPassed || myFull}
+                                disabled={isLeading || hasPassed || myFull || myRemainingPasses <= 0}
                                 onClick={() => passAuctionLot(myTeam)}
-                                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 py-2 text-xs font-extrabold text-slate-300 hover:border-rose-400 disabled:opacity-35 sm:py-2.5"
+                                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-45 sm:py-2.5 ${
+                                  myRemainingPasses <= 0
+                                    ? 'border-rose-500/70 bg-rose-950/50 text-rose-200'
+                                    : 'border-slate-600 bg-slate-800 text-slate-300 hover:border-rose-400'
+                                }`}
                               >
                                 <SkipForward className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                <span>{hasPassed ? '입찰 포기됨 (패스)' : '이번 매물 패스하기'}</span>
+                                <span>
+                                  {hasPassed
+                                    ? '입찰 포기됨 (패스 · 신뢰도 하락)'
+                                    : myRemainingPasses <= 0
+                                      ? isMySoloFinale
+                                        ? '💔 신뢰도 바닥! 미입찰 시 보이콧 (데뷔 무산)'
+                                        : `💔 소속사 신뢰도 0% · 더 이상 패스 불가`
+                                      : `이번 매물 패스 (신뢰도 하락 · 남은 ${myRemainingPasses}회)`}
+                                </span>
                               </button>
                             </div>
                           );

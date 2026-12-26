@@ -25,127 +25,127 @@ const TUTORIAL_STEPS = [
   {
     step: 1,
     badge: 'STEP 1 · START & SETUP',
-    title: '모드 선택 & 나만의 구단 세팅',
+    title: '모드 · AI 난이도 · 소속사 자본 & 비밀 미션 세팅',
     accent: 'from-cyan-400 to-sky-500',
     icon: Gamepad2,
     summary:
-      '혼자 즐기는 로컬/AI 대전부터 친구들과 함께하는 온라인 실시간 멀티플레이까지 3단계로 간편하게 시작하세요.',
+      '로컬/AI 대전과 온라인 실시간 멀티를 지원하며, AI 지능 난이도와 경매 소속사 자본을 별도로 조합해 나만의 난이도를 설계할 수 있습니다.',
     highlights: [
       {
-        label: '로컬/AI vs 온라인 멀티',
-        desc: '로컬은 AI 구단과 즉시 대결하며, 온라인은 6자리 방 코드를 친구에게 공유해 최대 8개 구단이 실시간으로 드래프트합니다.'
+        label: '4가지 드래프트 & 미스터리 경매',
+        desc: '스네이크 · 3R 리버스 · 포인트 경매(직접 호명/랜덤 · ❓아이돌 블라인드 단서 경매 · 🕵️비밀 입찰) · 매 라운드 랜덤 순번을 선택하세요.'
       },
       {
-        label: '4가지 드래프트 방식',
-        desc: '스네이크 · 3R 리버스 스네이크 · 포인트 경매(공개/비밀 입찰 · 직접 호명) · 매 라운드 랜덤 순번 중 원하는 룰을 고를 수 있습니다.'
+        label: '🤖 AI 난이도 & 🏢 경매 자본 분리 설정',
+        desc: '전 모드 공통 AI 난이도(🐣쉬움/⚖️보통/🔥어려움)와 별개로, 경매에서는 내 소속사·상대 AI 자본을 🌱중소(800P)/🏢중견(1,000P)/👑대기업(1,300P)/🎲혼합으로 자유 조합합니다.'
       },
       {
-        label: '4인조 ~ 9인조 & 세대 필터',
-        desc: '최종 데뷔 인원(4·5·6·7·9인조), 포함 세대(2~5세대), 동일 그룹 중복 제한, 1R 추첨 룰렛 ON/OFF를 자유롭게 설정하세요.'
+        label: '4~9인조 · 세대 필터 · 🎯 비밀 미션 ON/OFF',
+        desc: '데뷔 인원(4·5·6·7·9인조), 세대(2~5세대), 동일 그룹 중복 제한, 1R 추첨 룰렛, 구단별 히든 미션 카드 ON/OFF까지 세밀하게 설정하세요.'
       }
     ],
     proTip:
-      '입문자라면 [로컬/AI 대전 · 스네이크 · 5인조 · 4구단] 조합으로 시작하면 가장 쾌적하게 한 판을 즐길 수 있어요!'
+      '짜릿한 언더독 도전을 원한다면 [포인트 경매 · 🔥 AI 어려움 · 내 구단 🌱중소(800P) vs AI 👑대기업(1,300P)] 조합을 추천합니다!'
   },
   {
     step: 2,
     badge: 'STEP 2 · LIVE DRAFT ARENA',
-    title: '전략적 지명 · 위시리스트 · 실시간 시너지',
+    title: '전략 지명 · 미스터리 추리 · 소속사 신뢰도 관리',
     accent: 'from-pink-500 to-rose-500',
     icon: Star,
     summary:
-      '206명의 2~5세대 걸그룹 멤버 중 5대 스탯과 팀 시너지를 고려해 드림 로스터를 완성하세요.',
+      '206명의 2~5세대 걸그룹 중 5대 스탯, 팀 시너지, 전설의 히든 케미 17종, 그리고 경매 소속사 신뢰도까지 챙겨 드림 로스터를 완성하세요.',
     highlights: [
       {
-        label: '🔍 돋보기 & 필터 검색',
-        desc: '카드 좌상단 돋보기로 보컬·댄스·비주얼·퍼포먼스·예능 5대 능력치와 OVR을 확인하고, 세대·소속사·그룹·미지명 그룹 필터로 빠르게 찾으세요.'
+        label: '🔍 돋보기 · ⭐ 위시리스트 예약 큐',
+        desc: '돋보기로 실제 기반 5대 스탯과 OVR을 확인하고, 별(★)로 찜해 두면 시간 만료 시 1순위 후보가 자동 지명됩니다. AI 턴은 [바로 진행]으로 즉시 넘길 수 있어요.'
       },
       {
-        label: '⭐ 위시리스트 예약 큐',
-        desc: '노리는 멤버의 별(★)을 눌러 두면 내 턴에 시간이 초과되어도 위시리스트 1순위 멤버가 자동으로 지명됩니다.'
+        label: '❓ 아이돌 블라인드(미스터리) 경매',
+        desc: '사진·이름·그룹·OVR이 모두 가려진 채 실제 정보 기반 모호한 단서 3개(활동 계보·무대 성향·배경 힌트)만 보고 추리 입찰! 낙찰 순간 정체가 공개됩니다.'
       },
       {
-        label: '⚡ AI 턴 바로 진행 & 경매 전략',
-        desc: 'AI 턴 동안 여유롭게 다음 픽을 고민하다가 결정을 마쳤다면 [다 골랐어요 · AI 바로 진행] 버튼으로 즉시 넘길 수 있습니다.'
+        label: '💖 경매 소속사 신뢰도 & 데뷔 무산',
+        desc: '매물을 계속 패스하면 아이돌들의 소속사 선호도·신뢰도가 하락합니다! 타 구단 완료 후 단독으로 남으면 최대 2회 기회만 주어지며, 신뢰도가 바닥나면 보이콧으로 데뷔가 무산됩니다.'
       }
     ],
     proTip:
-      '우측 상단 [내 구단 실시간 전력] 패널에서 부족한 스탯과 발동 직전 시너지(예: 소속사 1명 더 영입 시 케미 발동!)를 꼭 확인하세요.'
+      '🔥 AI 어려움 난이도에서는 AI가 유저의 히든 케미·약점 포지션을 먼저 끊는 견제 픽(Deny)과 경매 호가 압박을 구사하므로 위시리스트 플랜B를 준비해 두세요!'
   },
   {
     step: 3,
-    badge: 'STEP 3 · TEAM DEBUT & BRANDING',
-    title: '데뷔 그룹명 · 콘셉트 · 도트 라인업 & 포스터',
+    badge: 'STEP 3 · TEAM DEBUT STUDIO (3-STEP)',
+    title: '타이틀곡(Inst) · 4대 파트 배분 · 앵콜 공약 & 매거진 포스터',
     accent: 'from-violet-500 to-fuchsia-500',
     icon: Rocket,
     summary:
-      '드래프트가 끝나면 내가 만든 구단의 데뷔 그룹명과 콘셉트를 정해 공식 시즌을 개막합니다.',
+      '3단계 데뷔 스튜디오에서 그룹명·콘셉트·실제 K-POP Inst 타이틀곡·파트 배분·1위 앵콜 공약을 완성하고 공식 포스터를 저장하세요.',
     highlights: [
       {
-        label: '내 팀 전용 브랜딩 (타 구단 열람 잠금)',
-        desc: '내가 만든 구단만 그룹명·콘셉트·포스터 테마(네온/매거진/골드)를 편집할 수 있으며, 타 구단은 읽기 전용으로 안전하게 보호됩니다.'
+        label: '1️⃣ 콘셉트 & 실제 K-POP Inst 타이틀곡',
+        desc: '내 구단만 편집 가능(타 구단 잠금)! 여돌·남돌 실제 K-POP Inst 27곡 중 콘셉트 맞춤 3곡 추천 + 🎲 리롤과 1탭 미리듣기를 지원합니다.'
       },
       {
-        label: '도트 캐릭터 & 고유 데뷔곡 미리듣기',
-        desc: '4대 콘셉트(청량 하이틴 · 걸크러시 · 보컬 디바 · 키치 팝)를 바꿀 때마다 16비트 도트 의상과 16종 고유 데뷔곡이 실시간으로 바뀝니다.'
+        label: '2️⃣ 4대 파트 배분 & 1위 앵콜 공약',
+        desc: '킬링파트·메인 고음·댄스 브레이크·엔딩요정을 멤버별로 배정해 S등급 보너스 확률을 높이고, 음방 1위 시 펼칠 앵콜 공약(큰절·파트 체인지·생목 라이브)을 고르세요.'
       },
       {
-        label: '고화질 PNG 저장 & 시즌 개막',
-        desc: '로스터 포스터를 PNG 1장으로 저장하거나 텍스트로 복사한 뒤, [🎉 팀 데뷔 확정 & 시즌 개막!] 버튼을 누르면 음방 배틀과 시상식이 해금됩니다.'
+        label: '3️⃣ 매거진 포스터 & 아이폰 사진첩 저장',
+        desc: '센터 대형 히어로 배너 + 5대 스탯 통합 바가 담긴 매거진 포스터(네온/화이트/골드)를 PNG 저장(아이폰 공유/길게 눌러 사진첩 저장 지원) 후 시즌을 개막하세요!'
       }
     ],
     proTip:
-      '그룹명에 콘셉트와 어울리는 키워드(예: 걸크러시 + NOVA/CROWN, 청량 + BLOOM/SKY)를 넣으면 브랜딩 케미(+최대 2.0)가 올라 음방 점수에 큰 도움이 됩니다!'
+      '상단 헤더의 🔊 볼륨 믹서에서 [🎵 배경 Inst]와 [🔔 효과음] 음량을 각각 독립적으로 조절할 수 있습니다.'
   },
   {
     step: 4,
-    badge: 'STEP 4 · 4 MAJOR MUSIC SHOWS',
-    title: '4대 음악방송 도트 라이브 배틀 & 5대 집계',
+    badge: 'STEP 4 · PROMO · 4 MAJOR SHOWS · SEASON 2',
+    title: '프로모션 스케줄 · 4대 음방 배틀 · 앵콜 & 2집 컴백',
     accent: 'from-sky-400 to-emerald-400',
     icon: Tv,
     summary:
-      'KBS 뮤직뱅크 · MBC 쇼! 음악중심 · SBS 인기가요 · Mnet 엠카운트다운 4개 무대에서 실제 방송처럼 1위를 겨룹니다.',
+      '뮤직뱅크·음악중심·인기가요·엠카 4대 음방에서 8프레임 안무와 실제 K-POP Inst, 뽕맛 무대 보너스, 1위 앵콜 무대까지 즐겨보세요.',
     highlights: [
       {
-        label: '그룹별 고유 데뷔곡 & 도트 콘서트 무대',
-        desc: '각 팀은 자신만의 콘셉트 LED 무대와 고유 BPM 데뷔곡에 맞춰 인트로 칼군무 → 대형 전환 → 엔딩 요정 클로즈업까지 라이브 공연을 펼칩니다.'
+        label: '📅 스페셜 프로모션 스케줄 (활동당 2회)',
+        desc: '음방 출격 전 인기 예능·숏폼 챌린지·해외 페스티벌·라디오 라이브 중 2개를 돌려 방송·SNS·음반·음원 부문 버프를 쌓으세요!'
       },
       {
-        label: '랜덤 없는 100% 실력·브랜딩 집계',
-        desc: '음원 · 음반 · 동영상/SNS · 방송 · 투표(사전/실시간) 5대 점수는 무작위 운이 아니라 멤버 스탯·밸런스·시너지·그룹명·컨셉×방송 궁합·투표로 계산됩니다.'
+        label: '⚡ 5단계 라이브 무대 · 랜덤 보너스 · 1위 앵콜',
+        desc: '1x/2x 배속·스킵 지원! 무대 중 파트 배분·시너지에 따라 화면 반짝임 + 띠링! 보너스 점수 팝업이 터지며, 1위 확정 직후 공약 앵콜 무대가 연출됩니다.'
       },
       {
-        label: '4대 음방 관왕 누적 & 대상 연동',
-        desc: '4개 방송을 모두 치르며 1위 트로피(관왕)를 쌓아 보세요. 음방 1위 횟수와 총점은 최종 공식 시상식 대상(DAESANG) 점수에도 반영됩니다!'
+        label: '🔥 시즌 2 컴백 (1집 → 2집) & 실시간 연예 속보',
+        desc: '1집 활동 후 새 콘셉트·신곡으로 2집 컴백이 가능하며, 1·2집 누적 관왕이 연말 대상에 합산됩니다. 주요 이벤트마다 연예 속보와 팬덤 댓글이 실시간 업데이트됩니다.'
       }
     ],
     proTip:
-      '무대 감상 중 결과가 궁금하다면 우상단 [무대 스킵 · 바로 집계표 보기] 버튼으로 즉시 5대 부문 집계표를 확인할 수 있습니다.'
+      '비밀 미션을 ON으로 켰다면 달성 시 음방 집계표에 +300~380점의 미션 보너스가 추가되어 승부를 뒤집을 수 있습니다!'
   },
   {
     step: 5,
-    badge: 'STEP 5 · GRAND AWARDS & TRADE',
-    title: '공식 시상식 · 우승 투표 · 레이더 비교 & 트레이드',
+    badge: 'STEP 5 · GRAND AWARDS · HALL OF FAME · TRADE',
+    title: '공식 시상식(하이라이트 직캠) · 명예의 전당 · 트레이드',
     accent: 'from-amber-400 to-pink-500',
     icon: Trophy,
     summary:
-      '시즌의 대미를 장식하는 MAMA 스타일 도트 시상식과 사후 전력 비교·트레이드까지 모두 즐겨보세요.',
+      'MAMA 스타일 도트 시상식과 수상자 직캠 자동 감상, 역대 걸그룹 왕중왕전, 사후 1:1 트레이드까지 끝없이 즐길 수 있습니다.',
     highlights: [
       {
-        label: '사회자(MC) 트로피 수여 도트 시상식',
-        desc: '개인상 4부문(비주얼·보컬·예능·가성비) → 팀상 2부문(퍼포먼스·밸런스) → 올해의 걸그룹 대상(DAESANG)까지 레드카펫 입장 및 MC 수여 연출이 펼쳐집니다.'
+        label: '🏆 시상식 & 수상자 하이라이트 직캠 (O/X)',
+        desc: '개인상 4부문 → 팀상 2부문 → 올해의 대상까지 사회자(MC) 트로피 수여 연출! 직캠 O 설정 시 수상자 발표 직후 앱 내에서 15초 하이라이트 직캠이 자동 재생(시청 중 시상식 일시정지)됩니다.'
       },
       {
-        label: '참가자 우승 투표 & 5각 레이더 차트',
-        desc: '시상식 탭 하단에서 최고의 데뷔 팀에 투표(음방 투표 점수에 실시간 반영!)하고, 레이더 차트로 구단 간 5대 스탯을 정밀 비교할 수 있습니다.'
+        label: '👑 명예의 전당 & 역대 걸그룹 왕중왕전',
+        desc: '완성한 내 데뷔 걸그룹을 명예의 전당에 영구 저장하고, 역대 저장 팀들을 불러와 올스타 왕중왕전 음방·시상식을 다시 개최할 수 있습니다.'
       },
       {
-        label: '사후 1:1 트레이드 (AI 심사 · 거절)',
-        desc: '트레이드 제안 시 상대 AI 구단이 OVR·시너지·취약 포지션·에이스 가치를 분석해 손해라면 거절합니다! 온라인 멀티에서는 상대 플레이어가 직접 수락·거절할 수 있습니다.'
+        label: '🤝 5각 레이더 & 난이도 연동 1:1 트레이드',
+        desc: '우승 투표(음방 점수 반영)와 레이더 비교는 물론, AI 난이도에 따라 협상 기준이 달라지는 1:1 트레이드(손해 제안 시 AI 거절)를 즐겨보세요.'
       }
     ],
     proTip:
-      '상단 헤더의 [📖 게임 가이드]와 [걸그룹 도감] 버튼은 게임 중 언제든지 눌러 다시 확인할 수 있습니다.'
+      '상단 헤더의 [📖 가이드], [📚 도감], [👑 명예의 전당], [🔊 볼륨 믹서]는 게임 중 언제든지 바로 열 수 있습니다.'
   }
 ];
 
@@ -153,6 +153,7 @@ const SYNERGY_GUIDE = [
   { icon: '🏢', name: '소속사 케미 / 패밀리십', cond: '동일 소속사 3명 이상 / 5명 이상', bonus: '+1.4 / +2.2' },
   { icon: '🌈', name: '올제너레이션', cond: '2·3·4·5세대 멤버 전원 1명 이상 보유', bonus: '+2.0' },
   { icon: '💞', name: '원조 그룹 찐케미', cond: '같은 원조 걸그룹 2명 / 3명 이상 동반 합류', bonus: '+1.0 / +1.6' },
+  { icon: '🌟', name: '전설의 히든 케미 (17종)', cond: '안녕즈·지민정·연습생/보컬/비주얼 레전드 듀오·트리오 조합', bonus: '+1.2 ~ +2.0' },
   { icon: '🎤', name: '화음 폭격기', cond: '보컬 92 이상 에이스 2명 이상', bonus: '+1.2' },
   { icon: '⚡', name: '칼군무 어벤져스', cond: '댄스 92 이상 에이스 2명 이상', bonus: '+1.2' },
   { icon: '👑', name: '비주얼 쇼크', cond: '비주얼 95 이상 센터급 2명 이상', bonus: '+1.2' },
@@ -417,11 +418,13 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                     <span>C. 포인트 경매 드래프트</span>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                    각 구단에 <strong className="text-amber-200">1,000P</strong>가 지급됩니다.
-                    매물을 <strong className="text-white">랜덤 등장</strong> 또는 구단 순번별{' '}
-                    <strong className="text-white">직접 호명(시작가 10P)</strong>으로 올릴 수
-                    있으며, <strong className="text-pink-300">비밀 입찰(블라인드)</strong> 옵션을
-                    켜면 모든 구단이 동시에 비공개 금액을 제출해 최고가 구단이 낙찰받습니다!
+                    소속사 규모별 자본(<strong className="text-emerald-300">중소 800P</strong> ·{' '}
+                    <strong className="text-cyan-300">중견 1,000P</strong> ·{' '}
+                    <strong className="text-amber-300">대기업 1,300P</strong>)으로 경쟁합니다.{' '}
+                    <strong className="text-white">직접 호명 / 랜덤 등장</strong>은 물론,{' '}
+                    <strong className="text-fuchsia-300">❓ 아이돌 블라인드(미스터리)</strong> 및{' '}
+                    <strong className="text-violet-300">🕵️ 비밀 입찰(금액 비공개)</strong> 옵션을
+                    자유롭게 조합할 수 있습니다!
                   </p>
                 </div>
 
@@ -434,9 +437,51 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 </div>
               </div>
 
+              {/* AI Difficulty & Agency Budget Independence Rule Card */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-rose-500/40 bg-[#17182c] p-4 text-xs leading-relaxed text-slate-300">
+                  <div className="font-black text-rose-300">🤖 AI 난이도 3단계 (전 모드 공통 · 예산 별개)</div>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>
+                      <strong className="text-emerald-300">🐣 쉬움</strong>: 느슨한 스카우팅 · 보수적 입찰 · 관대한 트레이드
+                    </li>
+                    <li>
+                      <strong className="text-cyan-300">⚖️ 보통</strong>: OVR · 취약 포지션 · 시너지를 균형 있게 고려
+                    </li>
+                    <li>
+                      <strong className="text-rose-200">🔥 어려움</strong>: S급 선점 · 유저 히든 케미/약점{' '}
+                      <strong className="text-white">견제 픽(Deny)</strong> · 경매 미끼 호명/호가 압박 · 깐깐한 트레이드
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="rounded-2xl border border-fuchsia-500/40 bg-[#1b142d] p-4 text-xs leading-relaxed text-slate-300">
+                  <div className="font-black text-fuchsia-300">❓ 아이돌 블라인드 경매 (미스터리 단서)</div>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>
+                      사진·이름·그룹명·활동곡·정확한 OVR과 5대 스탯이 모두 <strong className="text-white">비공개(??)</strong>됩니다.
+                    </li>
+                    <li>
+                      실제 정보 기반의 모호한 <strong className="text-fuchsia-200">3가지 단서</strong>(세대 계보·그룹 규모 / 포지션·성향 / 기획사 계열·활동명 글자수)만 보고 &ldquo;얜가? 아닌가?&rdquo; 추리 입찰합니다.
+                    </li>
+                    <li>
+                      낙찰 순간 <strong className="text-amber-300">🎭 정체 공개!</strong> 연출이 뜨며 AI도 노이즈가 섞인 추정가로 입찰합니다.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
               <div className="rounded-2xl border border-slate-700 bg-slate-950/75 p-4 text-xs leading-relaxed text-slate-300">
-                <div className="font-black text-amber-300">📌 경매 최대 입찰가 & 핵심 규정</div>
+                <div className="font-black text-amber-300">📌 경매 소속사 신뢰도 · 최대 입찰가 & 핵심 규정</div>
                 <ul className="mt-2 list-disc space-y-1.5 pl-4">
+                  <li>
+                    <strong className="text-pink-300">💖 소속사 신뢰도 & 패스 제한</strong>: 매물을 계속
+                    패스(거절)하면 소속사에 대한 아이돌들의 신뢰·선호도가 하락합니다(라운드당 최대{' '}
+                    <strong className="text-white">4~7회</strong>). 특히{' '}
+                    <strong className="text-rose-300">타 구단이 모두 결성된 뒤 혼자만 남으면 최대 2회</strong>로
+                    기회가 제한되며, 신뢰도가 0%가 된 상태에서 영입을 못 하면{' '}
+                    <strong className="text-rose-200">💔 아이돌 보이콧으로 데뷔 무산(DEBUT FAILED)</strong>됩니다!
+                  </li>
                   <li>
                     <strong className="text-white">최대 입찰 가능액 공식</strong>:{' '}
                     <code className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-300">
@@ -445,12 +490,8 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                     (모든 구단이 로스터를 끝까지 채울 수 있도록 최소 10P씩 자동 유보됩니다.)
                   </li>
                   <li>
-                    <strong className="text-white">동일 그룹 중복 제한</strong>: 3단계 설정에서
-                    같은 원조 걸그룹 멤버를 최대 1~3명까지 제한하거나 무제한으로 둘 수 있습니다.
-                  </li>
-                  <li>
-                    <strong className="text-white">직전 픽 취소(Undo)</strong>: 로컬 또는 온라인
-                    방장만 실수한 직전 픽을 되돌릴 수 있습니다.
+                    <strong className="text-white">동일 그룹 중복 제한 & Undo</strong>: 3단계에서
+                    동일 그룹 최대 1~3명 제한을 설정할 수 있으며, 방장만 실수한 직전 픽을 취소(Undo)할 수 있습니다.
                   </li>
                 </ul>
               </div>
@@ -462,10 +503,10 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
              =============================================================== */}
           {activeTab === 'formula' && (
             <div className="space-y-5">
-              {/* 7 Synergies Table */}
+              {/* 8 Synergies Table */}
               <div>
                 <h3 className="mb-2.5 text-sm font-black text-cyan-300">
-                  ✨ 7대 팀 시너지 발동 조건 (팀 OVR · 음방 음반/방송/투표 · 대상 반영)
+                  ✨ 7대 기본 시너지 + 🌟 전설의 히든 케미 17종 (OVR · 음방 · 대상 반영)
                 </h3>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {SYNERGY_GUIDE.map((syn) => (
@@ -490,7 +531,7 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
               {/* 4 Music Shows Weight & Affinity Matrix */}
               <div>
                 <h3 className="mb-2.5 text-sm font-black text-pink-300">
-                  📺 4대 음악방송별 5대 항목 가중치 & 컨셉 궁합 (랜덤 0% · 100% 실력 집계)
+                  📺 4대 음악방송별 5대 항목 가중치 + 무대 보너스 · 프로모션 · 비밀 미션
                 </h3>
                 <div className="overflow-x-auto rounded-2xl border border-slate-700/80 bg-[#141b2e]">
                   <table className="w-full min-w-[580px] text-left text-xs">
@@ -537,12 +578,12 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
 
                 <div className="mt-3 grid grid-cols-1 gap-2 text-[11px] text-slate-300 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-                    <strong className="text-sky-300">음원 · 음반</strong>: 보컬·비주얼·OVR + 2~3세대
-                    대중성 + 팀 시너지 + 데뷔 그룹명 완성도 반영
+                    <strong className="text-sky-300">5대 부문 기본 점수</strong>: 실제 기반 5대 스탯 ·
+                    팀 시너지/히든 케미 · 그룹명·콘셉트 궁합 · 📅 스페셜 프로모션 스케줄 버프 · 참가자 투표가 정밀 반영됩니다.
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-                    <strong className="text-pink-300">SNS · 방송 · 투표</strong>: 댄스·퍼포먼스·예능
-                    + 4~5세대 화제성 + 5대 스탯 밸런스 + 실제 참가자 우승 투표 반영
+                    <strong className="text-amber-300">⚡ 무대 보너스 & 🎯 미션 · 🔥 2집 컴백</strong>:
+                    4대 파트 배분(S등급)과 시너지로 무대 보너스 확률이 높아지며, 비밀 미션 달성(+300~380점)과 1집+2집 누적 관왕이 연말 대상에 합산됩니다!
                   </div>
                 </div>
               </div>
@@ -562,13 +603,18 @@ export default function GuideModal({ open, onClose, initialTab = 'tutorial' }) {
                 },
                 {
                   icon: Music,
-                  q: '그룹마다 음방 무대 노래와 도트 캐릭터가 다른가요?',
-                  a: '네! 4대 콘셉트별로 4곡씩 총 16곡의 K-POP 데뷔곡이 준비되어 있어 같은 콘셉트를 골라도 팀마다 다른 노래와 BPM으로 무대를 펼칩니다. 도트 캐릭터도 아이돌별 헤어·앞머리·눈매·매력점·16종 트레이드마크(고양이귀·토끼귀·헤드폰·베레모·나비 등)가 반영됩니다.'
+                  q: '데뷔 타이틀곡과 음방 무대 음악은 어떻게 나오나요?',
+                  a: '여돌·남돌 실제 K-POP 공식 Inst 27곡이 수록되어 있어 콘셉트별 추천 3곡 + 🎲 리롤로 선택할 수 있으며, 1탭 미리듣기와 1x/2x 배속·스킵을 지원합니다. 상단 🔊 볼륨 믹서에서 배경 Inst와 효과음 볼륨을 따로 조절하세요.'
                 },
                 {
                   icon: Trophy,
-                  q: '4대 음방 배틀과 공식 시상식 탭이 잠겨 있어요!',
-                  a: '먼저 [🚀 팀 데뷔 (로스터 포스터)] 탭에서 내 구단의 데뷔 그룹명과 콘셉트를 정한 뒤 [🎉 팀 데뷔 확정 & 시즌 개막!] 버튼을 눌러야 음방 배틀과 공식 시상식이 열립니다.'
+                  q: '아이폰에서 데뷔 포스터 사진 저장과 시상식 직캠은 어떻게 이용하나요?',
+                  a: '팀 데뷔 [3️⃣ 포스터]에서 PNG 저장을 누르면 미리보기 모달이 열립니다. [사진첩 저장 · 공유]를 눌러 [이미지 저장]을 선택하거나, 포스터 이미지를 길게 눌러 [사진에 저장]할 수 있습니다. 시상식 수상자 직캠은 상단 [직캠 O/X] 버튼으로 각자 켜고 끌 수 있습니다.'
+                },
+                {
+                  icon: Gavel,
+                  q: '경매에서 계속 패스하면 왜 데뷔가 무산되나요?',
+                  a: '타 구단이 모두 멤버를 꾸린 뒤 혼자서 무한 패스로 S급 매물만 골라내는 것을 막기 위해 [💖 소속사 신뢰도]가 도입되었습니다. 패스를 반복하면 아이돌들의 소속사 선호도가 떨어지며, 단독 잔여 시 최대 2회 안에 영입하지 못하면 아이돌 보이콧으로 데뷔가 무산됩니다!'
                 },
                 {
                   icon: Sparkles,

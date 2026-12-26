@@ -1021,6 +1021,35 @@ export default function ResultBoard({
         </div>
       </div>
 
+      {/* 💔 AGENCY TRUST COLLAPSE · DEBUT FAILED BANNER */}
+      {myOwnedTeam?.debutFailed && (
+        <div className="mb-3 rounded-2xl border-2 border-rose-500/80 bg-gradient-to-r from-rose-950/90 via-[#2a1020] to-slate-950 p-4 shadow-[0_0_32px_rgba(244,63,94,0.3)] sm:mb-5 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/60 bg-rose-500/20 px-2.5 py-0.5 text-[10.5px] font-black text-rose-200">
+                <span>💔 소속사 신뢰도 붕괴 · DEBUT FAILED</span>
+              </div>
+              <h2 className="mt-1.5 break-keep text-base font-black text-white sm:text-xl">
+                {myOwnedTeam.name} — 최종 {settings.rounds || 5}인조 데뷔 무산!
+              </h2>
+              <p className="mt-1 break-keep text-xs font-medium text-rose-200/90">
+                {myOwnedTeam.failReason || '잦은 패스로 소속사에 대한 아이돌들의 신뢰·선호도가 바닥나 데뷔가 무산되었습니다.'}{' '}
+                (모집 인원: <strong>{myOwnedTeam.roster?.length || 0}/{settings.rounds || 5}명</strong>
+                {typeof myOwnedTeam.budget === 'number' ? ` · 남은 예산 ${myOwnedTeam.budget}P` : ''})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onRestart}
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-rose-400 to-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 shadow-lg hover:brightness-110"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>🔄 새 드래프트로 재도전</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Hall of Fame Save Toast */}
       {hofSavedToast && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-yellow-400/70 bg-yellow-500/20 px-4 py-2.5 text-xs font-black text-yellow-100 shadow-lg">
@@ -1154,8 +1183,8 @@ export default function ResultBoard({
             onFallbackNeeded={handlePreviewYoutubeFallback}
           />
 
-          {/* Compact Debut Launch Strip (when not yet debuted) */}
-          {!debutConfirmed && (
+          {/* Compact Debut Launch Strip (when not yet debuted & not debut-failed!) */}
+          {!debutConfirmed && !myOwnedTeam?.debutFailed && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-3.5 py-2.5 shadow-[0_0_24px_rgba(244,114,182,0.2)] sm:px-5 sm:py-3.5">
               <div className="flex min-w-0 items-center gap-2">
                 <Rocket className="h-5 w-5 shrink-0 text-pink-300" />

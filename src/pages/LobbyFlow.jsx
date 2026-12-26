@@ -68,7 +68,8 @@ export default function LobbyFlow({
   const [playType, setPlayType] = useState('local'); // 'local' | 'online'
   const [draftMode, setDraftMode] = useState('snake'); // 'snake' | 'reverse3' | 'auction' | 'random'
   const [auctionSubMode, setAuctionSubMode] = useState('nomination'); // 'random' | 'nomination'
-  const [blindAuction, setBlindAuction] = useState(false); // 1-4: Blind Sealed Auction toggle
+  const [blindAuction, setBlindAuction] = useState(false); // 1-4: Blind Sealed Auction toggle (hidden bids)
+  const [mysteryIdolAuction, setMysteryIdolAuction] = useState(false); // Mystery Idol Auction (hidden idol, 3 fuzzy clues!)
 
   // Step 3: Rules & Club Setup
   const [selectedGens, setSelectedGens] = useState([2, 3, 4, 5]);
@@ -119,8 +120,9 @@ export default function LobbyFlow({
     const settings = {
       playType,
       draftMode,
-      auctionSubMode,
+      auctionSubMode: mysteryIdolAuction ? 'random' : auctionSubMode,
       blindAuction: draftMode === 'auction' ? blindAuction : false,
+      mysteryIdolAuction: draftMode === 'auction' ? mysteryIdolAuction : false,
       selectedGens,
       rounds,
       pickTimer,
@@ -612,48 +614,82 @@ export default function LobbyFlow({
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-2.5 sm:gap-2.5">
                     <button
                       type="button"
+                      disabled={mysteryIdolAuction}
                       onClick={() => setAuctionSubMode('nomination')}
-                      className={`rounded-xl border px-2.5 py-2 text-left transition sm:px-3.5 sm:py-2.5 ${
-                        auctionSubMode === 'nomination'
+                      className={`rounded-xl border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-3.5 sm:py-2.5 ${
+                        auctionSubMode === 'nomination' && !mysteryIdolAuction
                           ? 'border-amber-300 bg-amber-400/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
                       <div className="text-[11px] font-black sm:text-xs">📢 직접 호명</div>
-                      <div className="mt-0.5 text-[10px] leading-snug text-slate-300 sm:text-[11px]">
-                        순번 구단이 원하는 멤버를 직접 지목 (시작가 10P)
+                      <div className="mt-0.5 break-keep text-[10px] leading-snug text-slate-300 sm:text-[11px]">
+                        {mysteryIdolAuction
+                          ? '미스터리 경매에서는 랜덤 고정'
+                          : '순번 구단이 원하는 멤버를 직접 지목 (시작가 10P)'}
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setAuctionSubMode('random')}
                       className={`rounded-xl border px-2.5 py-2 text-left transition sm:px-3.5 sm:py-2.5 ${
-                        auctionSubMode === 'random'
+                        auctionSubMode === 'random' || mysteryIdolAuction
                           ? 'border-amber-300 bg-amber-400/20 text-white'
                           : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
                       }`}
                     >
                       <div className="text-[11px] font-black sm:text-xs">🎲 랜덤 등장</div>
-                      <div className="mt-0.5 text-[10px] leading-snug text-slate-300 sm:text-[11px]">
+                      <div className="mt-0.5 break-keep text-[10px] leading-snug text-slate-300 sm:text-[11px]">
                         무작위 멤버가 매물로 등장해 실시간 경쟁
                       </div>
                     </button>
                   </div>
 
-                  {/* 1-4: Blind Sealed Auction Option */}
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-violet-400/45 bg-violet-950/40 px-3 py-2 sm:mt-3 sm:px-3.5 sm:py-2.5">
-                    <div>
-                      <div className="text-[11px] font-black text-violet-200 sm:text-xs">
-                        🕵️ 비밀 입찰 모드 (블라인드)
+                  {/* Mystery Idol Blind Auction (Hidden Identity · 3 Fuzzy Real-Fact Clues!) */}
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-fuchsia-400/50 bg-fuchsia-950/40 px-3 py-2 sm:mt-3 sm:px-3.5 sm:py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-fuchsia-200 sm:text-xs">
+                        ❓ 아이돌 블라인드 경매 (미스터리 단서)
                       </div>
-                      <div className="text-[10px] text-slate-300 sm:text-[11px]">
+                      <div className="break-keep text-[10px] text-slate-300 sm:text-[11px]">
+                        사진·이름·그룹 비공개! 실제 정보 기반 모호한 단서 3개만 보고 추리 입찰 (낙찰 시 정체 공개)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMysteryIdolAuction((prev) => {
+                          const next = !prev;
+                          if (next) setAuctionSubMode('random');
+                          return next;
+                        });
+                      }}
+                      className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
+                        mysteryIdolAuction ? 'bg-fuchsia-400' : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`block h-5 w-5 rounded-full bg-slate-950 shadow transition-transform ${
+                          mysteryIdolAuction ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* 1-4: Blind Sealed Auction Option */}
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-violet-400/45 bg-violet-950/40 px-3 py-2 sm:px-3.5 sm:py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-violet-200 sm:text-xs">
+                        🕵️ 비밀 입찰 모드 (금액 비공개)
+                      </div>
+                      <div className="break-keep text-[10px] text-slate-300 sm:text-[11px]">
                         비공개 금액 제출 후 동시 오픈 · 최고가 낙찰
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setBlindAuction((v) => !v)}
-                      className={`relative h-6 w-11 shrink-0 rounded-full px-0.5 transition ${
+                      className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
                         blindAuction ? 'bg-violet-400' : 'bg-slate-700'
                       }`}
                     >

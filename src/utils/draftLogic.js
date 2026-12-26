@@ -1,5 +1,103 @@
-import { IDOL_MAP, STAT_META } from '../data/idols';
+import { IDOLS, IDOL_MAP, STAT_META } from '../data/idols';
 import { detectHiddenChemistries } from '../data/seasonContent';
+
+// Auction anti-pass-abuse limits
+export const SOLO_FINALE_PASS_CAP = 2;
+export function getAuctionPassLimit(rounds = 5) {
+  return Math.max(4, Math.min(7, Number(rounds) || 5));
+}
+
+// Precompute real group sizes from our 206-idol DB for Mystery Idol Auction clues
+const REAL_GROUP_SIZE_MAP = (() => {
+  const counts = {};
+  IDOLS.forEach((m) => {
+    counts[m.group] = (counts[m.group] || 0) + 1;
+  });
+  return counts;
+})();
+
+const LARGE_GROUP_OVERRIDES = new Set([
+  '아이브', '트와이스', '소녀시대', '엔믹스', '스테이씨', '오마이걸', '베이비몬스터',
+  '케플러', '트리플에스', '하츠투하츠', '우주소녀', '러블리즈', '여자친구', '프로미스나인',
+  '에이핑크', '티아라', 'AOA', '카라', '이즈나', 'A2O LITE'
+]);
+
+const BIG4_AGENCIES = new Set(['SM', 'JYP', 'YG', '어도어', '쏘스뮤직', '빌리프랩']);
+const MID_TIER_AGENCIES = new Set([
+  '스타쉽', '큐브', '웨이크원', '더블랙', '하이업', 'FNC', 'RBW', 'IST', 'WM', '울림'
+]);
+
+/**
+ * Generate strictly fuzzy, real-fact-based Mystery Idol Auction clues!
+ * Design rule: NEVER pinpoint a single idol ("얜가? 아닌가?" level cap — 3 broad real-world clues only).
+ * Never exposes: photo, name, group, song, exact agency, exact gen, or exact OVR/stat numbers.
+ */
+export function generateMysteryIdolClues(idol) {
+  if (!idol) return [];
+
+  // Deterministic hash from idol.id so clues stay stable across renders
+  let hash = 0;
+  const keyStr = String(idol.id || idol.name || '');
+  for (let i = 0; i < keyStr.length; i += 1) {
+    hash = (hash * 31 + keyStr.charCodeAt(i)) >>> 0;
+  }
+
+  // Clue 1: Broad 2-generation era band + real group size band (~50~100 idols per bucket)
+  const eraBand =
+    idol.gen === 2
+      ? '2~3세대 레전드 계보'
+      : idol.gen === 3
+        ? hash % 2 === 0
+          ? '2~3세대 전성기 라인'
+          : '3~4세대 황금기 라인'
+        : idol.gen === 4
+          ? hash % 2 === 0
+            ? '3~4세대 황금기 라인'
+            : '4~5세대 영건 라인'
+          : '4~5세대 영건 라인';
+
+  const dbCount = REAL_GROUP_SIZE_MAP[idol.group] || 5;
+  const isLargeGroup = LARGE_GROUP_OVERRIDES.has(idol.group) || dbCount >= 6;
+  const sizeBand = isLargeGroup ? '중대형(6인 이상) 그룹 출신' : '소수정예(4~5인조) 그룹 출신';
+
+  // Clue 2: Real primary role axis (from top stat) + stat spread style (NO exact numbers!)
+  const st = idol.stats || {};
+  const entries = [
+    { key: 'visual', val: st.visual || 80, label: '비주얼·센터 축 강점' },
+    { key: 'vocal', val: st.vocal || 80, label: '보컬·음색 축 강점' },
+    { key: 'dance', val: st.dance || 80, label: '댄스·안무 축 강점' },
+    { key: 'perf', val: st.perf || 80, label: '무대 장악·랩/퍼포먼스 축' },
+    { key: 'variety', val: st.variety || 80, label: '예능·입덕 매력 축' }
+  ].sort((a, b) => b.val - a.val);
+
+  const vals = entries.map((e) => e.val);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const stdDev = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length);
+
+  const primaryRole = entries[0]?.label || '올라운드 포지션';
+  const styleProfile =
+    stdDev <= 3.7
+      ? '육각형 올라운더 성향'
+      : vals[0] >= 92
+        ? '확실한 특화 스페셜리스트형'
+        : '팀 밸런스 실속형';
+
+  // Clue 3: Broad agency scale (NEVER exact company!) + fuzzy stage-name length (NEVER initials!)
+  const agencyBand = BIG4_AGENCIES.has(idol.agency)
+    ? '대형(빅4 계열) 기획사 라인'
+    : MID_TIER_AGENCIES.has(idol.agency)
+      ? '중견·강호 기획사 라인'
+      : '개성파·특화 기획사 라인';
+
+  const cleanNameLen = String(idol.name || '').replace(/\s+/g, '').length;
+  const nameLenBand = cleanNameLen <= 2 ? '활동명 2글자' : '활동명 3글자 이상';
+
+  return [
+    { icon: '✨', tag: '단서 1 · 활동 계보', text: `${eraBand} · ${sizeBand}` },
+    { icon: '🎯', tag: '단서 2 · 무대 성향', text: `${primaryRole} · ${styleProfile}` },
+    { icon: '🏢', tag: '단서 3 · 배경 힌트', text: `${agencyBand} · ${nameLenBand}` }
+  ];
+}
 
 // 1) Independent AI Intelligence Difficulty (applies to ALL modes: Snake, 3R Reverse, Auction, Random + Trades!)
 export const AI_DIFFICULTIES = {
@@ -430,19 +528,32 @@ export function computeAiBidTarget(idol, team, totalRounds, options = {}) {
     availableIdols = [],
     currentBid = 10,
     highestBidderId = null,
-    isBlind = false
+    isBlind = false,
+    isMystery = false
   } = options;
 
   const maxAllowed = getMaxAllowedBid(team, totalRounds);
   if (maxAllowed < 10) return 0;
 
+  // In Mystery Idol Auction, AI cannot X-ray exact OVR — it guesses from noisy clue tier!
+  const effectiveOvr = isMystery
+    ? Math.max(
+        77,
+        Math.min(
+          94,
+          idol.ovr +
+            (Math.random() - 0.5) * (difficulty === 'hard' ? 5.5 : difficulty === 'easy' ? 11 : 8.5)
+        )
+      )
+    : idol.ovr;
+
   const roster = team.roster || [];
   const slotsLeft = Math.max(1, totalRounds - roster.length);
   const avgPerSlot = (team.budget || 0) / slotsLeft;
 
-  // Compute exact synergy & weak-stat fit boost for this AI club
+  // Compute exact synergy & weak-stat fit boost for this AI club (muted in Mystery mode since identity is hidden!)
   let fitMultiplier = 1.0;
-  if (roster.length > 0) {
+  if (roster.length > 0 && !isMystery) {
     const beforeSyn = computeTeamSynergies(roster);
     const afterSyn = computeTeamSynergies([...roster, idol.id]);
     const synDelta = Math.max(0, afterSyn.totalBonus - beforeSyn.totalBonus);
@@ -455,14 +566,14 @@ export function computeAiBidTarget(idol, team, totalRounds, options = {}) {
   }
 
   if (difficulty === 'easy') {
-    const tierFactor = Math.max(0.32, Math.min(1.85, 0.42 + (idol.ovr - 79) * 0.11));
+    const tierFactor = Math.max(0.32, Math.min(1.85, 0.42 + (effectiveOvr - 79) * 0.11));
     const noise = 0.78 + Math.random() * 0.24;
     const rawTarget = Math.round((avgPerSlot * tierFactor * fitMultiplier * 0.84 * noise) / 10) * 10;
     return Math.max(10, Math.min(maxAllowed, rawTarget));
   }
 
   if (difficulty === 'normal') {
-    const tierFactor = Math.max(0.35, Math.min(2.45, 0.46 + (idol.ovr - 78) * 0.145));
+    const tierFactor = Math.max(0.35, Math.min(2.45, 0.46 + (effectiveOvr - 78) * 0.145));
     const noise = 0.88 + Math.random() * 0.24;
     const rawTarget = Math.round((avgPerSlot * tierFactor * fitMultiplier * noise) / 10) * 10;
     return Math.max(10, Math.min(maxAllowed, rawTarget));
@@ -475,30 +586,30 @@ export function computeAiBidTarget(idol, team, totalRounds, options = {}) {
   );
   const eliteLeft = (availableIdols || []).filter((i) => i.ovr >= 91).length;
   const scarcityBoost =
-    idol.ovr >= 91 && totalOpenSlots > 0
+    effectiveOvr >= 91 && totalOpenSlots > 0
       ? eliteLeft <= Math.max(3, totalOpenSlots * 0.45)
         ? 1.22
         : 1.1
       : 1.0;
 
   const tierFactor =
-    idol.ovr <= 83
-      ? Math.max(0.28, 0.34 + (idol.ovr - 78) * 0.05)
-      : Math.max(0.65, Math.min(2.95, 0.62 + (idol.ovr - 81) * 0.175));
+    effectiveOvr <= 83
+      ? Math.max(0.28, 0.34 + (effectiveOvr - 78) * 0.05)
+      : Math.max(0.65, Math.min(2.95, 0.62 + (effectiveOvr - 81) * 0.175));
 
   const noise = isBlind ? 0.96 + Math.random() * 0.18 : 0.94 + Math.random() * 0.14;
   let target = Math.round((avgPerSlot * tierFactor * fitMultiplier * scarcityBoost * noise) / 10) * 10;
 
   // Anti-Bargain Bid Driving: never let a human player steal an OVR 88+ ace for cheap!
   const highestTeam = (allTeams || []).find((t) => t.id === highestBidderId);
-  if (highestTeam && !highestTeam.isAi && idol.ovr >= 88) {
-    const fairFloor = Math.round((avgPerSlot * (0.72 + (idol.ovr - 87) * 0.22)) / 10) * 10;
+  if (highestTeam && !highestTeam.isAi && effectiveOvr >= 88) {
+    const fairFloor = Math.round((avgPerSlot * (0.72 + (effectiveOvr - 87) * 0.22)) / 10) * 10;
     if (currentBid < fairFloor) {
       target = Math.max(target, fairFloor);
     }
   }
 
-  if (isBlind && idol.ovr >= 89) {
+  if (isBlind && effectiveOvr >= 89) {
     target += Math.random() < 0.6 ? 20 : 10;
   }
 
