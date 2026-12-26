@@ -84,6 +84,7 @@ export default function PhotoCard({
   priceTag = null,
   showOvr = true,
   compact = false,
+  posterMode = false,
   wishlisted = false,
   onToggleWishlist = null,
   className = ''
@@ -293,8 +294,8 @@ export default function PhotoCard({
         </div>
       )}
 
-      {/* Top-Left: Inspect Magnifier + Optional Wishlist Star Button */}
-      {(onInspect || onToggleWishlist) && (
+      {/* Top-Left: Inspect Magnifier + Optional Wishlist Star Button (Hidden in Poster Mode for clean artwork!) */}
+      {!posterMode && (onInspect || onToggleWishlist) && (
         <div className="absolute left-1 top-1 z-20 flex items-center gap-1 sm:left-1.5 sm:top-1.5">
           {onInspect && (
             <button
@@ -349,7 +350,7 @@ export default function PhotoCard({
       {/* Optional Auto-Assigned Role Badge (Result Poster) */}
       {roleBadge && (
         <div
-          className={`pointer-events-none absolute right-1.5 bottom-1.5 z-20 rounded-md bg-gradient-to-r ${roleBadge.color} px-2 py-0.5 text-[10px] font-black tracking-wide text-white shadow-lg ring-1 ring-white/40`}
+          className={`pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-gradient-to-r ${roleBadge.color} px-1.5 py-0.5 text-[9px] font-black tracking-tight text-white shadow-lg ring-1 ring-white/40 sm:right-1.5 sm:bottom-1.5 sm:px-2 sm:text-[10px]`}
         >
           {roleBadge.role}
         </div>

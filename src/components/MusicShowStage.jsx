@@ -501,6 +501,7 @@ export default function MusicShowStage({
   );
 
   const timersRef = useRef([]);
+  const stagePlayerRef = useRef(null);
   const speedRef = useRef(1);
   const elapsedRef = useRef(0);
   const phaseRef = useRef(-1);
@@ -790,6 +791,16 @@ export default function MusicShowStage({
       performEntries: performOrderEntries,
       winner: enrichedEntries[0] || null
     };
+    // Synchronous 1-tap iPhone Safari Inst unlock right inside the Music Show button click!
+    const firstStageSong = performOrderEntries[0]?.song;
+    if (audioMode === 'inst' && firstStageSong?.youtubeId) {
+      stagePlayerRef.current?.playNow(
+        firstStageSong.youtubeId,
+        firstStageSong.startSec || 42,
+        playbackSpeed
+      );
+    }
+
     setPendingResult({
       ...result,
       entries: performOrderEntries,
@@ -952,8 +963,14 @@ export default function MusicShowStage({
         </div>
       </div>
 
-      {/* Real K-POP Official Inst YouTube Audio Engine (auto-fallback to Web Audio synth!) */}
+      {/* Real K-POP Official Inst YouTube Audio Engine (Pre-warmed for iPhone 1-Tap Playback!) */}
       <YoutubeInstPlayer
+        ref={stagePlayerRef}
+        preloadId={
+          performingSong?.youtubeId ||
+          Object.values(teamSongsMap || {}).find((s) => s?.youtubeId)?.youtubeId ||
+          ''
+        }
         youtubeId={performingSong?.youtubeId || ''}
         startSec={performingSong?.startSec || 42}
         playing={stagePhase === 'performing' && audioMode === 'inst' && Boolean(performingSong?.youtubeId)}

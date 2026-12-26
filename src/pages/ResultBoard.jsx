@@ -24,7 +24,9 @@ import {
   Newspaper,
   Calendar,
   Flame,
-  Target
+  Target,
+  Share2,
+  X
 } from 'lucide-react';
 import { IDOL_MAP, STAT_META } from '../data/idols';
 import { AgencyLogo } from '../data/agencyLogos';
@@ -70,31 +72,39 @@ const POSTER_THEMES = {
   neon: {
     id: 'neon',
     label: '🌌 네온 스테이지',
-    exportBg: '#0b0e17',
+    exportBg: '#0a0f1e',
     cardClass:
-      'border-cyan-400/50 bg-gradient-to-br from-[#0e1424] via-[#131b31] to-[#1d142c] text-white',
+      'border-cyan-400/50 bg-gradient-to-b from-[#0d1428] via-[#131833] to-[#1a102b] text-white',
+    glowTop: 'from-cyan-500/25 via-fuchsia-500/20 to-transparent',
+    titleGrad: 'bg-gradient-to-r from-white via-cyan-100 to-pink-200 bg-clip-text text-transparent',
     eyebrow: 'text-cyan-300',
-    subText: 'text-slate-400',
-    divider: 'border-slate-700/80',
-    statBox: 'border-slate-700/80 bg-slate-950/70',
-    ovrBox: 'border-amber-400/60 bg-amber-500/15 text-amber-300',
-    ovrLabel: 'text-amber-200',
-    pillBg: 'border-slate-700 bg-slate-950/80 text-white',
-    footerText: 'text-slate-500 border-slate-800'
+    subText: 'text-slate-300/80',
+    divider: 'border-white/10',
+    statBox: 'border-white/10 bg-white/[0.04]',
+    ovrBox: 'border-amber-400/55 bg-gradient-to-br from-amber-400/20 to-pink-500/15 text-amber-300',
+    ovrLabel: 'text-amber-200/90',
+    pillBg: 'border-white/15 bg-white/[0.07] text-white',
+    synPill: 'border-cyan-300/35 bg-cyan-400/10 text-cyan-100',
+    creditBox: 'border-white/10 bg-black/25',
+    footerText: 'text-slate-400/80 border-white/10'
   },
   magazine: {
     id: 'magazine',
     label: '📰 매거진 화이트',
     exportBg: '#f8fafc',
     cardClass:
-      'border-slate-300 bg-gradient-to-br from-[#ffffff] via-[#f8fafc] to-[#eef2ff] text-slate-950',
+      'border-slate-300 bg-gradient-to-b from-[#ffffff] via-[#f8fafc] to-[#eef2ff] text-slate-950',
+    glowTop: 'from-rose-300/30 via-indigo-200/25 to-transparent',
+    titleGrad: 'bg-gradient-to-r from-slate-950 via-slate-800 to-rose-700 bg-clip-text text-transparent',
     eyebrow: 'text-rose-600',
     subText: 'text-slate-500',
     divider: 'border-slate-200',
-    statBox: 'border-slate-200 bg-white/90 shadow-sm',
+    statBox: 'border-slate-200/90 bg-white/95 shadow-sm',
     ovrBox: 'border-slate-900 bg-slate-950 text-amber-300',
     ovrLabel: 'text-slate-300',
-    pillBg: 'border-slate-200 bg-white text-slate-900 shadow-sm',
+    pillBg: 'border-slate-300/90 bg-white text-slate-900 shadow-sm',
+    synPill: 'border-rose-300/70 bg-rose-50 text-rose-700',
+    creditBox: 'border-slate-200 bg-white/80',
     footerText: 'text-slate-400 border-slate-200'
   },
   gold: {
@@ -102,15 +112,19 @@ const POSTER_THEMES = {
     label: '🏆 골드 어워즈',
     exportBg: '#0c0a07',
     cardClass:
-      'border-amber-400/70 bg-gradient-to-br from-[#141009] via-[#1f170b] to-[#0f0c08] text-amber-50',
+      'border-amber-400/70 bg-gradient-to-b from-[#171108] via-[#21180b] to-[#0e0b07] text-amber-50',
+    glowTop: 'from-amber-400/25 via-yellow-500/15 to-transparent',
+    titleGrad: 'bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-200 bg-clip-text text-transparent',
     eyebrow: 'text-amber-300',
-    subText: 'text-amber-200/70',
-    divider: 'border-amber-500/30',
-    statBox: 'border-amber-500/35 bg-black/55',
-    ovrBox: 'border-amber-300 bg-gradient-to-b from-amber-400/25 to-amber-600/20 text-amber-200',
+    subText: 'text-amber-200/75',
+    divider: 'border-amber-500/25',
+    statBox: 'border-amber-500/30 bg-black/45',
+    ovrBox: 'border-amber-300/80 bg-gradient-to-br from-amber-400/25 to-amber-700/20 text-amber-200',
     ovrLabel: 'text-amber-100',
-    pillBg: 'border-amber-500/40 bg-black/65 text-amber-50',
-    footerText: 'text-amber-400/60 border-amber-500/25'
+    pillBg: 'border-amber-400/40 bg-black/55 text-amber-50',
+    synPill: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
+    creditBox: 'border-amber-500/25 bg-black/35',
+    footerText: 'text-amber-400/65 border-amber-500/20'
   }
 };
 
@@ -285,6 +299,12 @@ export default function ResultBoard({
   });
 
   const handleShuffleRecommendedSongs = (conceptOverride = null) => {
+    // Stop any currently playing preview cleanly before swapping cards
+    previewPlayerRef.current?.stopNow();
+    sound.stopStageBgm();
+    setPreviewSongId(null);
+    setPreviewUseSynth(false);
+
     const cId = conceptOverride || brandingMap[selectedTeamId]?.conceptId || 'highteen';
     const currentShown = new Set(recommendedSongs.map((s) => s.id));
     const fresh = getFreshDebutSongOptions(cId, 3, currentShown);
@@ -306,6 +326,7 @@ export default function ResultBoard({
   // Stop debut preview immediately when leaving Debut tab!
   useEffect(() => {
     if (activeTab !== 'debut' && previewSongId) {
+      previewPlayerRef.current?.stopNow();
       sound.stopStageBgm();
       setPreviewSongId(null);
       setPreviewUseSynth(false);
@@ -314,6 +335,7 @@ export default function ResultBoard({
 
   useEffect(() => {
     return () => {
+      previewPlayerRef.current?.stopNow();
       sound.stopStageBgm();
     };
   }, []);
@@ -321,6 +343,7 @@ export default function ResultBoard({
   const toggleDebutSongPreview = (songObj, fallbackConceptId = 'highteen') => {
     if (!songObj) return;
     if (previewSongId === songObj.id) {
+      previewPlayerRef.current?.stopNow();
       sound.stopStageBgm();
       setPreviewSongId(null);
       setPreviewUseSynth(false);
@@ -329,7 +352,11 @@ export default function ResultBoard({
     sound.stopStageBgm();
     setPreviewUseSynth(false);
     setPreviewSongId(songObj.id);
-    if (!songObj.youtubeId) {
+    if (songObj.youtubeId) {
+      // Call synchronously inside onClick gesture so iPhone Safari plays on the VERY 1st tap!
+      previewPlayerRef.current?.playNow(songObj.youtubeId, songObj.startSec || 42, 1);
+    } else {
+      previewPlayerRef.current?.stopNow();
       setPreviewUseSynth(true);
       sound.startStageBgm(songObj.conceptId || fallbackConceptId);
     }
@@ -354,10 +381,13 @@ export default function ResultBoard({
   const [tradeFeedback, setTradeFeedback] = useState(null); // { type: 'accept' | 'reject' | 'pending', text: string }
 
   const [exportingPng, setExportingPng] = useState(false);
+  const [savedPoster, setSavedPoster] = useState(null); // { dataUrl, fileName } for iPhone Photos Save / Share Sheet!
+  const [posterShareStatus, setPosterShareStatus] = useState('');
   const [copiedText, setCopiedText] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
 
   const posterRef = useRef(null);
+  const previewPlayerRef = useRef(null);
 
   const selectedTeam = useMemo(
     () => teams.find((t) => t.id === selectedTeamId) || teams[0],
@@ -658,23 +688,87 @@ export default function ResultBoard({
   const handleDownloadPoster = async () => {
     if (!posterRef.current || !selectedTeam) return;
     setExportingPng(true);
+    setPosterShareStatus('');
     try {
       const { toPng } = await import('html-to-image');
-      const dataUrl = await toPng(posterRef.current, {
-        cacheBust: true,
-        pixelRatio: 2,
-        backgroundColor: theme.exportBg
-      });
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isMobileDevice = isIos || /Android|Mobile/i.test(ua) || window.innerWidth < 768;
+
+      const TRANSPARENT_PX =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+      const opts = {
+        cacheBust: false,
+        skipFonts: true,
+        pixelRatio: isMobileDevice ? 1.5 : 2,
+        backgroundColor: theme.exportBg,
+        imagePlaceholder: TRANSPARENT_PX
+      };
+
+      // Known iOS Safari foreignObject quirk: 1st pass warms image cache, 2nd pass renders crisp photos!
+      if (isIos) {
+        try {
+          await toPng(posterRef.current, { ...opts, pixelRatio: 1 });
+        } catch {
+          // ignore warm-up failure
+        }
+      }
+
+      const dataUrl = await toPng(posterRef.current, opts);
       const fileLabel = (selectedBranding.groupName || selectedTeam.name).replace(/\s+/g, '_');
-      const a = document.createElement('a');
-      a.download = `KOR_2026_DEBUT_${fileLabel}.png`;
-      a.href = dataUrl;
-      a.click();
+      const fileName = `KOR_2026_DEBUT_${fileLabel}.png`;
+
+      if (isMobileDevice) {
+        // On iPhone/Android, <a download> does not save to Camera Roll -> show native Save/Share Preview Modal!
+        setSavedPoster({ dataUrl, fileName });
+      } else {
+        const a = document.createElement('a');
+        a.download = fileName;
+        a.href = dataUrl;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
     } catch (err) {
       console.error('[KOR Poster PNG] export error:', err);
-      alert('일부 외부 이미지 CORS 제한으로 PNG 캡처에 실패했습니다. 텍스트 복사를 이용해 주세요.');
+      alert('포스터 캡처 중 일부 이미지 보안 제한이 발생했습니다. 다시 시도하거나 텍스트 복사를 이용해 주세요.');
     } finally {
       setExportingPng(false);
+    }
+  };
+
+  // Fresh synchronous user-gesture handler for iOS Share Sheet ("이미지 저장")!
+  const handleShareSavedPoster = async () => {
+    if (!savedPoster?.dataUrl) return;
+    setPosterShareStatus('');
+    try {
+      const res = await fetch(savedPoster.dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], savedPoster.fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'KOR 2026 데뷔 포스터',
+          text: 'KOR 2026 IDOL DRAFT ARENA 공식 데뷔 포스터'
+        });
+        setPosterShareStatus('✅ 공유 시트에서 [이미지 저장]을 선택하면 사진첩에 저장됩니다!');
+        return;
+      }
+      // Fallback: blob download
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = savedPoster.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setPosterShareStatus('💡 이미지를 길게 눌러 [사진에 저장]을 선택할 수도 있어요!');
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        setPosterShareStatus('💡 위 포스터 이미지를 길게 눌러 [사진에 저장]을 선택해 주세요!');
+      }
     }
   };
 
@@ -1047,6 +1141,19 @@ export default function ResultBoard({
          =================================================================== */}
       {activeTab === 'debut' && selectedTeam && (
         <div className="space-y-3 sm:space-y-4">
+          {/* Persistent Pre-Warmed YouTube Inst Preview Player — shared across ALL 3 Debut Steps! */}
+          <YoutubeInstPlayer
+            ref={previewPlayerRef}
+            preloadId={
+              recommendedSongs[0]?.youtubeId || teamSongsMap[selectedTeam.id]?.youtubeId || ''
+            }
+            youtubeId={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.youtubeId || '' : ''}
+            startSec={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.startSec || 42 : 42}
+            playing={activeTab === 'debut' && Boolean(previewSongId) && !previewUseSynth}
+            muted={sound.muted}
+            onFallbackNeeded={handlePreviewYoutubeFallback}
+          />
+
           {/* Compact Debut Launch Strip (when not yet debuted) */}
           {!debutConfirmed && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-pink-400/70 bg-gradient-to-r from-pink-500/20 via-violet-500/15 to-cyan-500/15 px-3.5 py-2.5 shadow-[0_0_24px_rgba(244,114,182,0.2)] sm:px-5 sm:py-3.5">
@@ -1234,14 +1341,6 @@ export default function ResultBoard({
 
               {/* 🎵 DEBUT TITLE SONG SELECTOR (Real K-POP Girl Group & Boy Group Official Inst!) */}
               <div className="rounded-2xl border border-pink-500/40 bg-[#12182b] p-3.5 sm:px-5 sm:py-4">
-                <YoutubeInstPlayer
-                  youtubeId={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.youtubeId || '' : ''}
-                  startSec={previewSongId ? DEBUT_SONG_MAP[previewSongId]?.startSec || 42 : 42}
-                  playing={activeTab === 'debut' && Boolean(previewSongId) && !previewUseSynth}
-                  muted={sound.muted}
-                  onFallbackNeeded={handlePreviewYoutubeFallback}
-                />
-
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs font-black text-pink-300">
                     <Music2 className="h-3.5 w-3.5" />
@@ -1566,7 +1665,7 @@ export default function ResultBoard({
                     onClick={() => setDebutStep('poster')}
                     className="ml-auto flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/60 bg-cyan-500/15 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/25 sm:w-auto"
                   >
-                    <span>2️⃣ 데뷔 포스터 & PNG 저장 보기 →</span>
+                    <span>3️⃣ 데뷔 포스터 & PNG 저장 보기 →</span>
                   </button>
                 </div>
               </div>
@@ -1582,10 +1681,10 @@ export default function ResultBoard({
               <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
                 <button
                   type="button"
-                  onClick={() => setDebutStep('branding')}
+                  onClick={() => setDebutStep('stage')}
                   className="hidden items-center gap-1 whitespace-nowrap rounded-xl border border-slate-700 bg-[#141b2e] px-3.5 py-2 text-xs font-extrabold text-slate-300 hover:border-cyan-400 sm:flex"
                 >
-                  <span>← 1️⃣ 브랜딩 · 도트 수정</span>
+                  <span>← 2️⃣ 파트 · 공약 수정</span>
                 </button>
                 <div className="col-span-2 grid grid-cols-2 gap-2 sm:flex sm:items-center">
                   <button
@@ -1615,146 +1714,212 @@ export default function ResultBoard({
                 </div>
               </div>
 
-              {/* EXPORTABLE KOR 2026 OFFICIAL DEBUT POSTER */}
+              {/* EXPORTABLE KOR 2026 OFFICIAL DEBUT POSTER — K-POP Magazine Editorial Layout! */}
               <div
                 ref={posterRef}
-                className={`overflow-hidden rounded-2xl border-2 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.8)] sm:rounded-3xl sm:p-8 ${theme.cardClass}`}
+                className={`relative overflow-hidden rounded-3xl border-2 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.85)] sm:p-8 ${theme.cardClass}`}
               >
-            <div
-              className={`flex flex-wrap items-center justify-between gap-4 border-b pb-5 ${theme.divider}`}
-            >
-              <div className="flex items-center gap-4">
-                <AgencyLogo agency={selectedTeam.agency} size={64} />
-                <div>
-                  <div className={`text-xs font-black tracking-[0.2em] ${theme.eyebrow}`}>
-                    IDOL DRAFT ARENA · KOR 2026 OFFICIAL DEBUT ROSTER
+                {/* Ambient Album Cover Spotlight Glow */}
+                <div
+                  className={`pointer-events-none absolute -top-20 left-1/2 h-56 w-[115%] -translate-x-1/2 rounded-full bg-gradient-to-b blur-3xl ${theme.glowTop}`}
+                />
+
+                {/* 1) Editorial Top Bar (Brand + Agency Emblem + Concept Tag) */}
+                <div
+                  className={`relative z-10 flex items-center justify-between gap-2 border-b pb-3 ${theme.divider}`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <AgencyLogo agency={selectedTeam.agency} size={30} />
+                    <div className="min-w-0 leading-tight">
+                      <div
+                        className={`truncate text-[9.5px] font-black tracking-[0.18em] sm:text-[11px] ${theme.eyebrow}`}
+                      >
+                        KOR 2026 · OFFICIAL DEBUT
+                      </div>
+                      <div className={`truncate text-[10.5px] font-bold sm:text-xs ${theme.subText}`}>
+                        {selectedTeam.name} ({selectedTeam.agency})
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                    <h2 className="text-3xl font-black sm:text-4xl">
-                      {selectedBranding.groupName?.trim() || selectedTeam.name}
-                    </h2>
-                    <span
-                      className={`rounded-lg border px-2 py-0.5 text-xs font-extrabold ${theme.pillBg}`}
-                    >
-                      {selectedBrandEval.concept.label}
-                    </span>
-                  </div>
-                  <div className={`mt-1 text-xs font-bold ${theme.subText}`}>
-                    구단: {selectedTeam.name} ({selectedTeam.agency}) · 최종{' '}
-                    {selectedTeam.roster?.length || 0}인조 데뷔 라인업
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-black sm:px-3 sm:text-xs ${theme.pillBg}`}
+                  >
+                    {selectedBrandEval.concept.label}
+                  </span>
+                </div>
+
+                {/* 2) Dramatic Centered Album Title Header */}
+                <div className="relative z-10 py-3.5 text-center sm:py-5">
+                  <h2
+                    className={`break-keep font-display text-3xl font-black leading-none tracking-wide sm:text-5xl ${theme.titleGrad}`}
+                  >
+                    {selectedBranding.groupName?.trim() || selectedTeam.name}
+                  </h2>
+                  <div
+                    className={`mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] font-extrabold sm:text-xs ${theme.subText}`}
+                  >
+                    <span>{(selectedTeam.roster || []).length}-MEMBER DEBUT LINEUP</span>
                     {teamSongsMap[selectedTeam.id] && (
-                      <> · 타이틀곡 ♪ {teamSongsMap[selectedTeam.id].title}</>
+                      <>
+                        <span className="opacity-45">•</span>
+                        <span className={theme.eyebrow}>
+                          ♪ {teamSongsMap[selectedTeam.id].title}
+                        </span>
+                      </>
                     )}
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-4">
-                <div className="hidden grid-cols-5 gap-2 md:grid">
-                  {STAT_META.map((s) => (
-                    <div
-                      key={s.key}
-                      className={`rounded-xl border px-3 py-2 text-center ${theme.statBox}`}
-                    >
-                      <div className={`text-[10px] font-bold ${theme.subText}`}>{s.short}</div>
-                      <div className="text-sm font-black" style={{ color: s.color }}>
-                        {selectedStats.stats[s.key]}
-                      </div>
+                {/* 3) Unified Rating + 5-Stat Power Strip (100% full-width on mobile — zero empty void!) */}
+                <div className="relative z-10 grid grid-cols-12 items-stretch gap-1.5 sm:gap-2">
+                  <div
+                    className={`col-span-4 flex flex-col items-center justify-center rounded-2xl border-2 px-2 py-2.5 text-center sm:col-span-3 ${theme.ovrBox}`}
+                  >
+                    <div className={`whitespace-nowrap text-[8px] font-black tracking-[0.12em] sm:text-[10px] ${theme.ovrLabel}`}>
+                      TOTAL OVR
                     </div>
-                  ))}
-                </div>
-
-                <div className={`rounded-2xl border-2 px-5 py-2.5 text-center ${theme.ovrBox}`}>
-                  <div className={`text-[10px] font-black tracking-wider ${theme.ovrLabel}`}>
-                    TOTAL RATING
+                    <div className="mt-1 text-xl font-black leading-none sm:text-3xl">
+                      {selectedEffectiveOvr}
+                    </div>
+                    <div className="mt-1 whitespace-nowrap text-[8.5px] font-bold opacity-80 sm:text-[10px]">
+                      기본 {selectedStats.ovr}
+                    </div>
                   </div>
-                  <div className="text-3xl font-black leading-none">{selectedEffectiveOvr}</div>
-                  <div className="mt-0.5 text-[10px] font-bold opacity-80">
-                    기본 {selectedStats.ovr}
+
+                  <div className="col-span-8 grid grid-cols-5 gap-1 sm:col-span-9 sm:gap-2">
+                    {STAT_META.map((s) => (
+                      <div
+                        key={s.key}
+                        className={`flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center sm:rounded-2xl sm:px-2 ${theme.statBox}`}
+                      >
+                        <div className={`text-[8.5px] font-extrabold tracking-tight sm:text-[10px] ${theme.subText}`}>
+                          {s.short}
+                        </div>
+                        <div
+                          className="mt-0.5 text-xs font-black leading-none sm:text-base"
+                          style={{ color: s.color }}
+                        >
+                          {selectedStats.stats[s.key]}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Active Synergies + Auto-Assigned Positions */}
-            <div className="mt-4 space-y-2">
-              {(selectedSynergies.active.length > 0 || selectedBrandEval.bonus > 0) && (
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-2.5 py-1 text-[11px] font-black text-white shadow">
-                    ✨ 그룹명·콘셉트 케미 +{selectedBrandEval.bonus}
-                  </span>
-                  {selectedSynergies.active.map((syn) => (
-                    <span
-                      key={syn.id}
-                      className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2.5 py-1 text-[11px] font-black text-white shadow"
-                    >
-                      {syn.icon} {syn.title} +{syn.bonus}
-                    </span>
-                  ))}
-                </div>
-              )}
+                {/* 4) Symmetrical Magazine PhotoCard Grid (Odd rosters put 👑 CENTER as full-width Hero Banner — ZERO orphan holes!) */}
+                {(() => {
+                  const rosterIds = selectedTeam.roster || [];
+                  const isOddCount = rosterIds.length % 2 === 1 && rosterIds.length >= 5;
+                  // Place the auto-assigned CENTER (or highest-OVR ace) first so the Hero banner shines!
+                  const centerId =
+                    Object.entries(selectedRoles).find(([, r]) => r.role === '센터')?.[0] ||
+                    [...rosterIds].sort(
+                      (a, b) => (IDOL_MAP[b]?.ovr || 0) - (IDOL_MAP[a]?.ovr || 0)
+                    )[0];
+                  const orderedRoster = centerId
+                    ? [centerId, ...rosterIds.filter((id) => id !== centerId)]
+                    : rosterIds;
 
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(selectedRoles).map(([idolId, roleObj]) => {
-                  const m = IDOL_MAP[idolId];
-                  if (!m) return null;
                   return (
                     <div
-                      key={idolId}
-                      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${theme.pillBg}`}
+                      className={`relative z-10 mt-3.5 grid gap-2 sm:mt-5 sm:gap-3 ${
+                        rosterIds.length === 4
+                          ? 'grid-cols-2 sm:grid-cols-4'
+                          : rosterIds.length === 6
+                            ? 'grid-cols-2 sm:grid-cols-3'
+                            : 'grid-cols-2 lg:grid-cols-4'
+                      }`}
                     >
-                      <span
-                        className={`rounded-full bg-gradient-to-r ${roleObj.color} px-2 py-0.5 text-[10px] font-black text-white`}
-                      >
-                        {roleObj.role}
-                      </span>
-                      <span className="font-black">{m.name}</span>
-                      <span className={`text-[11px] font-semibold ${theme.subText}`}>
-                        ({m.group})
-                      </span>
+                      {orderedRoster.map((id, idx) => {
+                        const idol = IDOL_MAP[id];
+                        if (!idol) return null;
+                        const isHeroCard = isOddCount && idx === 0;
+                        return (
+                          <div
+                            key={id}
+                            className={
+                              isHeroCard
+                                ? 'col-span-2 lg:col-span-2 lg:row-span-2'
+                                : 'col-span-1'
+                            }
+                          >
+                            <PhotoCard
+                              idol={idol}
+                              liveMaster={liveMaster}
+                              onClick={() => onInspect?.(idol)}
+                              roleBadge={selectedRoles[id] || null}
+                              compact={!isHeroCard}
+                              posterMode
+                              className={
+                                isHeroCard
+                                  ? 'ring-2 ring-amber-300/65 shadow-[0_10px_28px_rgba(251,191,36,0.22)]'
+                                  : ''
+                              }
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   );
-                })}
+                })()}
+
+                {/* 5) Sleek Synergy Ribbon & Editorial Lineup Credits */}
+                <div className="relative z-10 mt-3.5 space-y-2.5 sm:mt-5">
+                  {(selectedSynergies.active.length > 0 || selectedBrandEval.bonus > 0) && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-black sm:text-[11px] ${theme.synPill}`}
+                      >
+                        ✨ 브랜딩 +{selectedBrandEval.bonus}
+                      </span>
+                      {selectedSynergies.active.map((syn) => (
+                        <span
+                          key={syn.id}
+                          className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-black sm:text-[11px] ${theme.synPill}`}
+                        >
+                          {syn.icon} {syn.title} +{syn.bonus}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Minimalist Album Liner-Note Position Credits */}
+                  <div
+                    className={`grid grid-cols-2 gap-x-3 gap-y-1 rounded-2xl border px-3 py-2 sm:grid-cols-3 sm:px-4 sm:py-2.5 ${theme.creditBox}`}
+                  >
+                    {Object.entries(selectedRoles).map(([idolId, roleObj]) => {
+                      const m = IDOL_MAP[idolId];
+                      if (!m) return null;
+                      return (
+                        <div
+                          key={idolId}
+                          className="flex min-w-0 items-center gap-1 text-[10px] sm:gap-1.5 sm:text-xs"
+                        >
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded bg-gradient-to-r ${roleObj.color} px-1.5 py-0.5 text-[8px] font-black text-white sm:text-[9.5px]`}
+                          >
+                            {roleObj.role}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap font-black">{m.name}</span>
+                          <span className={`truncate text-[9px] font-semibold sm:text-[10.5px] ${theme.subText}`}>
+                            {m.group}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 6) Editorial Poster Footer */}
+                <div
+                  className={`relative z-10 mt-3.5 flex items-center justify-between border-t pt-2.5 text-[9.5px] font-extrabold tracking-[0.14em] sm:mt-5 sm:pt-3 sm:text-[11px] ${theme.footerText}`}
+                >
+                  <span>KOR 2026 · IDOL DRAFT ARENA</span>
+                  <span className="uppercase">
+                    {theme.label.replace(/^[^\s]+\s/, '')} EDITION
+                  </span>
+                </div>
               </div>
-            </div>
-
-            {/* Optimized Roster PhotoCard Grid (4, 5, 6, 7, 9 members) */}
-            <div
-              className={`mt-5 grid gap-3 ${
-                (selectedTeam.roster?.length || 0) === 4 || (selectedTeam.roster?.length || 0) === 7
-                  ? 'grid-cols-2 sm:grid-cols-4'
-                  : (selectedTeam.roster?.length || 0) === 6 ||
-                      (selectedTeam.roster?.length || 0) === 9
-                    ? 'grid-cols-2 sm:grid-cols-3'
-                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
-              }`}
-            >
-              {(selectedTeam.roster || []).map((id) => {
-                const idol = IDOL_MAP[id];
-                if (!idol) return null;
-                return (
-                  <PhotoCard
-                    key={id}
-                    idol={idol}
-                    liveMaster={liveMaster}
-                    onInspect={onInspect}
-                    roleBadge={selectedRoles[id] || null}
-                    compact
-                  />
-                );
-              })}
-            </div>
-
-            <div
-              className={`mt-5 flex items-center justify-between border-t pt-3 text-[10px] font-extrabold tracking-widest sm:mt-6 sm:text-[11px] ${theme.footerText}`}
-            >
-              <span>KOR 2026 · OFFICIAL DRAFT ARENA</span>
-              <span>
-                {selectedBranding.groupName?.trim() || selectedTeam.name} ·{' '}
-                {theme.label.replace(/^[^\s]+\s/, '')} EDITION
-              </span>
-            </div>
-          </div>
             </div>
           )}
         </div>
@@ -2351,6 +2516,71 @@ export default function ResultBoard({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Mobile / iPhone Poster Save & Share Preview Modal */}
+      {savedPoster && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
+          onClick={() => setSavedPoster(null)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border-2 border-cyan-400/70 bg-[#0f1426] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 bg-[#141b30] px-4 py-3">
+              <div>
+                <div className="text-sm font-black text-white">📸 데뷔 포스터 저장</div>
+                <div className="text-[10.5px] font-semibold text-cyan-300">
+                  아이폰: 아래 이미지를 길게 눌러 [사진에 저장] 또는 공유!
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSavedPoster(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 hover:text-white"
+                aria-label="닫기"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto bg-black/60 p-3">
+              <img
+                src={savedPoster.dataUrl}
+                alt="KOR 2026 데뷔 포스터"
+                className="mx-auto w-full rounded-2xl border border-slate-700 shadow-lg select-auto"
+                style={{ WebkitTouchCallout: 'default' }}
+              />
+            </div>
+
+            <div className="space-y-2 border-t border-slate-800 bg-[#141b30] p-3.5">
+              {posterShareStatus && (
+                <div className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-center text-[11px] font-bold text-cyan-100">
+                  {posterShareStatus}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleShareSavedPoster}
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-pink-400 py-2.5 text-xs font-black text-slate-950 shadow hover:brightness-110"
+                >
+                  <Share2 className="h-4 w-4" />
+                  <span>사진첩 저장 · 공유</span>
+                </button>
+                <a
+                  href={savedPoster.dataUrl}
+                  download={savedPoster.fileName}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-900 py-2.5 text-xs font-black text-slate-200 hover:border-cyan-400 hover:text-white"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>파일 다운로드</span>
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
